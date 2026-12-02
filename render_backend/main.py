@@ -331,54 +331,82 @@ async def import_group(
     ):
         messages.append(msg)
 
-    # Telegram forum topic root ID -> actual topic name.
+    # Telegram forum topic root ID -> actual topic name. A topic's
+    # creation message may be older than the import limit, so resolve
+    # missing root messages directly from Telegram as well.
     topic_names = {}
 
     for msg in messages:
         action = getattr(msg, "action", None)
-        topic_title = getattr(action, "title", None)
-
+        topic_title = clean_title(getattr(action, "title", None))
         if topic_title:
-            topic_title = clean_title(topic_title)
+            topic_names[int(msg.id)] = topic_title
 
+    referenced_topic_ids = {
+        int(topic_id)
+        for msg in messages
+        if (topic_id := get_topic_id(msg)) is not None
+    }
+    missing_topic_ids = referenced_topic_ids.difference(topic_names)
+
+    for topic_id in missing_topic_ids:
+        try:
+            root_message = await client.get_messages(entity, ids=topic_id)
+            action = getattr(root_message, "action", None)
+            topic_title = clean_title(getattr(action, "title", None))
             if topic_title:
-                topic_names[int(msg.id)] = topic_title
+                topic_names[topic_id] = topic_title
+        except Exception as exc:
+            print(
+                f"Could not resolve Telegram topic {topic_id}: "
+                f"{type(exc).__name__}"
+            )
 
-    # Build topic association for every message.
+    # Associate media with its Telegram forum topic. In ordinary groups,
+    # also map replies to the text heading that introduced a subject.
     message_topics = {}
-
+    heading_topics = {}
     current_subject = None
 
     for msg in messages:
         topic_id = get_topic_id(msg)
+        reply = getattr(msg, "reply_to", None)
+        reply_to_id = getattr(reply, "reply_to_msg_id", None) if reply else None
 
         subject = topic_names.get(topic_id) if topic_id else None
 
-        # Some messages directly represent the topic root.
         if not subject and int(msg.id) in topic_names:
             subject = topic_names[int(msg.id)]
+
+        if not subject and reply_to_id is not None:
+            subject = heading_topics.get(int(reply_to_id))
 
         if subject:
             current_subject = subject
 
-        # Non-forum groups: standalone text headings can identify topics.
-        if not subject and not getattr(msg, "action", None):
+        # Non-forum groups: standalone text-only posts act as subject headings.
+        if (
+            not subject
+            and not topic_id
+            and not getattr(msg, "action", None)
+            and not getattr(msg, "media", None)
+        ):
             text = clean_title(getattr(msg, "message", ""))
-
-            if (
-                text
-                and len(text) <= 100
-                and not text.startswith("http")
-                and not getattr(msg, "media", None)
-            ):
-                heading = re.sub(r"^[\W_\d]+", "", text).strip()
-
+            if text and len(text) <= 100 and not text.startswith("http"):
+                heading = re.sub(r"^[\\W_\\d]+", "", text).strip()
                 if heading:
                     subject = heading
                     current_subject = heading
+                    heading_topics[int(msg.id)] = heading
 
-        if subject or current_subject:
-            message_topics[int(msg.id)] = subject or current_subject
+        if subject:
+            message_topics[int(msg.id)] = subject
+        elif topic_id and topic_names.get(topic_id):
+            message_topics[int(msg.id)] = topic_names[topic_id]
+        elif reply_to_id is not None and int(reply_to_id) in heading_topics:
+            message_topics[int(msg.id)] = heading_topics[int(reply_to_id)]
+        elif current_subject:
+            message_topics[int(msg.id)] = current_subject
 
     # Add real Telegram topics without creating Chapter 1 / General.
     for topic_name in set(topic_names.values()):
