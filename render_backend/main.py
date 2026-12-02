@@ -8,8 +8,19 @@ import httpx
 from telethon import TelegramClient
 from telethon.sessions import StringSession
 from telethon.tl.types import DocumentAttributeVideo, DocumentAttributeFilename
+import os
+from fastapi.middleware.cors import CORSMiddleware
 
 app = FastAPI(title='LEO Telegram Media Gateway', version='1.0.0')
+WEB_ORIGIN = os.getenv("WEB_ORIGIN", "").rstrip("/")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[WEB_ORIGIN] if WEB_ORIGIN else [],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 @app.get("/")
 @app.head("/")
 def home():
