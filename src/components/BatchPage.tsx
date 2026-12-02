@@ -16,6 +16,22 @@ interface BatchPageProps {
   onToggleCompleteLecture: (lectureId: string) => void;
 }
 
+const formatLectureDuration = (raw: string | number | undefined) => {
+  if (raw === undefined || raw === null || raw === '') return 'Duration unavailable';
+  const value = String(raw).trim();
+  // Telegram's DocumentAttributeVideo.duration is a number of seconds.
+  if (/^\\d+(\\.\\d+)?$/.test(value)) {
+    const total = Math.max(0, Math.floor(Number(value)));
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    const seconds = total % 60;
+    return hours > 0
+      ? `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
+      : `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+  }
+  return value;
+};
+
 export const BatchPage = ({
   folder,
   onClose,
@@ -250,7 +266,7 @@ export const BatchPage = ({
                                       {lec.title}
                                     </h4>
                                     <div className="flex items-center gap-2 mt-0.5 text-[11px] font-mono text-zinc-500">
-                                      <span>Duration: {lec.duration}</span>
+                                      <span>Duration: {formatLectureDuration(lec.duration)}</span>
                                       {isCompleted && (
                                         <span className="text-amber-400 font-semibold">• Completed</span>
                                       )}

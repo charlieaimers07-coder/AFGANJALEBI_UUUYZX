@@ -134,7 +134,10 @@ async def import_group(payload: ImportRequest, authorization: str = Header(defau
     rows = await db_request('GET', 'batches', headers, {'id': f'eq.{payload.batch_id}', 'select': 'id,title,chapters,notes'})
     if not rows: raise HTTPException(404, 'Target batch not found or not visible')
     batch = rows[0]; chapters = batch.get('chapters') or []; notes = batch.get('notes') or []
-    subject = 'General'; chapter_map = {c.get('name','General'): c for c in chapters}
+    # Never invent a default "General" subject. Prefer real Telegram forum topic names.
+    chapter_map = {c.get('name', ''): c for c in chapters if c.get('name')}
+    subject = None
+    topic_names = {}
     imported = 0; updated_count = 0; skipped = 0
     try: entity = await client.get_entity(int(payload.chat_id))
     except Exception: entity = await client.get_entity(payload.chat_id)
@@ -142,16 +145,40 @@ async def import_group(payload: ImportRequest, authorization: str = Header(defau
     async for msg in client.iter_messages(entity, limit=max(1, min(payload.limit, 2000)), reverse=True): messages.append(msg)
     for msg in messages:
         text = (msg.message or '').strip()
-        meta = file_meta(msg)
+        # Telegram forum topics are represented by service messages. Their title is the subject name.
+        action = getattr(msg, 'action', None)
+        topic_title = getattr(action, 'title', None)
+        if topic_title:
+            topic_names[msg.id] = str(topic_title).strip()
+            if topic_title not in chapter_map:
+                chapter_map[topic_title] = {'name': topic_title, 'lectures': []}
+            continue
+        reply = getattr(msg, 'reply_to', None)
+        topic_id = (getattr(reply, 'reply_to_top_id', None) or
+                    (getattr(reply, 'reply_to_msg_id', None) if getattr(reply, 'forum_topic', False) else None))
+        if topic_id and topic_id in topic_names:
+            subject = topic_names[topic_id]
         if not meta:
-            # Text-only short messages become subject headings. Captions remain attached to media.
-            if text and len(text) <= 100 and not text.startswith('http'):
-                subject = re.sub(r'^[\W_\d]+', '', text).strip() or subject
-                if subject not in chapter_map:
-                    chapter_map[subject] = {'name': subject, 'lectures': []}
+            # For non-forum groups, short standalone posts can act as subject headings.
+            # Do not treat captions, links or Telegram service messages as headings.
+            if not action and text and len(text) <= 100 and not text.startswith('http') and not getattr(msg, 'media', None):
+                heading = re.sub(r'^[\W_\d]+', '', text).strip()
+                if heading:
+                    subject = heading
+                    if subject not in chapter_map:
+                        chapter_map[subject] = {'name': subject, 'lectures': []}
             continue
         if payload.subject_keyword and payload.subject_keyword.lower() not in (subject + ' ' + text).lower():
             skipped += 1; continue
+        if not subject:
+            # If the batch already has exactly one named subject, keep its media together.
+            existing_subjects = list(chapter_map.keys())
+            if len(existing_subjects) == 1:
+                subject = existing_subjects[0]
+            else:
+                # Unthreaded media without a heading/topic is not assigned a fabricated chapter.
+                skipped += 1
+                continue
         item_id = f'tg-{abs(int(payload.chat_id))}-{msg.id}'
         media_ref = {'provider': 'telegram_mtproto', 'chat_id': str(payload.chat_id), 'message_id': int(msg.id), 'batch_id': payload.batch_id}
         stream_url = f'/media/{payload.batch_id}/{payload.chat_id}/{msg.id}'
@@ -188,11 +215,36 @@ async def import_group(payload: ImportRequest, authorization: str = Header(defau
                         existing_location = (old_lectures, i); break
                 if existing_location: break
             if existing_location:
-                target_list, i = existing_location
-                target_list[i] = {**target_list[i], **entry}; updated_count += 1
+                source_list, i = existing_location
+                if source_list is lectures:
+                    source_list[i] = {**source_list[i], **entry}
+                else:
+                    # Move posts imported under an old fallback subject into the real topic.
+                    source_list.pop(i)
+                    lectures.append(entry)
+                updated_count += 1
             else:
                 lectures.append(entry); imported += 1
-    new_chapters = list(chapter_map.values())
+    # Remove empty synthetic fallbacks left by older importer versions.
+    real_topic_names = set(topic_names.values())
+    def is_old_sample_chapter(chapter):
+        # Remove only the exact placeholder shipped by the old admin form.
+        if chapter.get('name', '').strip().lower() != 'chapter 1':
+            return False
+        items = chapter.get('lectures') or []
+        return bool(items) and all(
+            str(item.get('title', '')).strip().lower() == 'introduction'
+            and not item.get('videoUrl') and not item.get('telegram')
+            for item in items
+        )
+
+    new_chapters = [
+        c for c in chapter_map.values()
+        if not (
+            (c.get('name', '').strip().lower() == 'general' and not c.get('lectures') and c.get('name') not in real_topic_names)
+            or is_old_sample_chapter(c)
+        )
+    ]
     total_lectures = sum(len(c.get('lectures', [])) for c in new_chapters)
     updated = await db_request('PATCH', 'batches', headers, {'id': f'eq.{payload.batch_id}'}, {'chapters': new_chapters, 'notes': notes, 'total_lectures': total_lectures, 'total_notes': len(notes), 'telegram_group': str(payload.chat_id)})
     return {'ok': True, 'batch': batch['title'], 'imported': imported, 'updated': updated_count, 'skipped': skipped, 'subjects': len(new_chapters), 'lectures': total_lectures, 'notes': len(notes), 'message': 'Existing Telegram posts were refreshed; new posts were added without duplicates.'}
