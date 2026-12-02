@@ -1,31 +1,49 @@
+
 export type CategoryId = string;
+
+export interface TelegramMedia {
+  provider: string;
+  chat_id: string;
+  message_id: number;
+  batch_id: string;
+}
 
 export interface Lecture {
   id: string;
   title: string;
-  duration: string;
+  duration: string | number;
   chapter: string;
+  topic?: string;
   videoUrl?: string;
   youtubeId?: string;
   pdfUrl?: string;
   pdfName?: string;
+  mimeType?: string;
+  telegram?: TelegramMedia;
   completed?: boolean;
 }
 
 export interface NoteItem {
   id: string;
   title: string;
+
+  // Actual Telegram topic name.
+  topic?: string;
+  chapter?: string;
+
   pages: number;
   fileSize: string;
   badge?: string;
   downloadUrl?: string;
   previewContent?: string[];
+  mimeType?: string;
+  telegram?: TelegramMedia;
 }
 
 export interface CourseFolder {
   id: string;
   folderId?: string;
-  code: string; // e.g. "GK-01", "MA-02"
+  code: string;
   title: string;
   faculty: string;
   category: CategoryId;
@@ -33,15 +51,20 @@ export interface CourseFolder {
   description: string;
   tag: string;
   badge?: string;
-  accentColor?: string; // emerald, amber, cyan, purple
+  accentColor?: string;
+
   totalLectures: number;
   totalNotes: number;
+
   rating: number;
   studentsEnrolled: string;
+
   telegramGroup?: string;
+
   chapters: {
     name: string;
     lectures: Lecture[];
   }[];
+
   notes: NoteItem[];
 }
