@@ -145,6 +145,9 @@ async def import_group(payload: ImportRequest, authorization: str = Header(defau
     async for msg in client.iter_messages(entity, limit=max(1, min(payload.limit, 2000)), reverse=True): messages.append(msg)
     for msg in messages:
         text = (msg.message or '').strip()
+        # Resolve media metadata for every message before checking whether it is importable.
+        # Without this assignment, the importer raises NameError at `if not meta`.
+        meta = file_meta(msg)
         # Telegram forum topics are represented by service messages. Their title is the subject name.
         action = getattr(msg, 'action', None)
         topic_title = getattr(action, 'title', None)
@@ -168,7 +171,7 @@ async def import_group(payload: ImportRequest, authorization: str = Header(defau
                     if subject not in chapter_map:
                         chapter_map[subject] = {'name': subject, 'lectures': []}
             continue
-        if payload.subject_keyword and payload.subject_keyword.lower() not in (subject + ' ' + text).lower():
+        if payload.subject_keyword and payload.subject_keyword.lower() not in (((subject or '') + ' ' + text).lower()):
             skipped += 1; continue
         if not subject:
             # If the batch already has exactly one named subject, keep its media together.
