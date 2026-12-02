@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: leo-telegram-gateway
+    runtime: python
+    plan: free
+    rootDir: render_backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: TELEGRAM_API_ID
+        sync: false
+      - key: TELEGRAM_API_HASH
+        sync: false
+      - key: TELEGRAM_SESSION
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: MEDIA_SIGNING_SECRET
+        generateValue: true
+      - key: WEB_ORIGIN
+        sync: false

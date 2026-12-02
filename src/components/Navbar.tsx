@@ -1,0 +1,158 @@
+import { Search, Bookmark, Volume2, VolumeX, Clock, LogOut, ShieldCheck } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { useLiveClock } from '../hooks/useLiveClock';
+import { playClickSound } from '../utils/audioFeedback';
+
+interface NavbarProps {
+  searchQuery: string;
+  onSearchChange: (q: string) => void;
+  bookmarksCount: number;
+  onOpenBookmarks: () => void;
+  isMuted: boolean;
+  onToggleMute: () => void;
+}
+
+export const Navbar = ({
+  searchQuery,
+  onSearchChange,
+  bookmarksCount,
+  onOpenBookmarks,
+  isMuted,
+  onToggleMute,
+}: NavbarProps) => {
+  const { time } = useLiveClock();
+  const { signOut, profile } = useAuth();
+
+  return (
+    <header className="sticky top-0 z-40 w-full border-b border-orange-950/60 bg-[#1a0a05]/90 backdrop-blur-xl">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-18 flex items-center justify-between gap-4">
+        
+        {/* LEO Brand Logo */}
+        <div className="flex items-center gap-3">
+          <a href="#/" className="flex items-center gap-2.5 group">
+            {/* Chemical Element Box */}
+            <img src="/logo.jpg" alt="LEO logo" className="w-11 h-11 rounded-lg border border-orange-500/60 object-cover group-hover:shadow-[0_0_18px_rgba(249,115,22,0.6)] transition-all" />
+            
+            <div className="flex flex-col">
+              <div className="flex items-center gap-1.5">
+                <span className="font-cinzel font-black tracking-[0.2em] text-sm sm:text-base text-white group-hover:text-amber-400 transition-colors">
+                  LEO
+                </span>
+                <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-orange-500/15 text-amber-400 border border-orange-500/30">
+                  ERA
+                </span>
+              </div>
+              <span className="text-[10px] font-mono tracking-widest text-zinc-300">
+                SABKA SAATH, SABKA VIKAS
+              </span>
+            </div>
+          </a>
+        </div>
+
+        {/* Search Bar - Center */}
+        <div className="hidden md:flex items-center flex-1 max-w-md mx-4">
+          <div className="relative w-full">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" />
+            <input
+              type="text"
+              placeholder="Search faculty, Parmar GK, Abhinay Sir Maths, Notes..."
+              value={searchQuery}
+              onChange={(e) => onSearchChange(e.target.value)}
+              className="w-full bg-zinc-950/80 border border-orange-900/40 rounded-xl pl-10 pr-4 py-2 text-xs text-white placeholder-zinc-400 focus:outline-none focus:border-orange-500/70 focus:ring-1 focus:ring-orange-500/50 transition-all font-mono"
+            />
+            {searchQuery && (
+              <button
+                onClick={() => onSearchChange('')}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-zinc-400 hover:text-white"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Right Actions: Clock, Blueprint Guide, Bookmarks, Audio */}
+        <div className="flex items-center gap-2.5 sm:gap-3">
+          
+          {/* Live Clock Indicator */}
+          <div className="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-lg border border-orange-900/40 bg-zinc-950/80 font-mono text-xs">
+            <span className="relative flex h-2 w-2">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-orange-500"></span>
+            </span>
+            <Clock className="w-3.5 h-3.5 text-amber-400" />
+            <span className="text-zinc-200">{time || '00:00:00'}</span>
+            <span className="text-[10px] text-amber-400/80 font-semibold uppercase">LIVE</span>
+          </div>
+
+
+          {/* Saved Bookmarks */}
+          <button
+            onClick={() => {
+              playClickSound();
+              onOpenBookmarks();
+            }}
+            className="relative p-2 rounded-lg border border-orange-900/40 bg-zinc-950/80 text-zinc-400 hover:text-amber-300 hover:border-orange-600/50 transition-colors"
+            title="Saved Folders & Notes"
+          >
+            <Bookmark className="w-4 h-4" />
+            {bookmarksCount > 0 && (
+              <span className="absolute -top-1.5 -right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-orange-500 text-[10px] font-bold text-black font-mono">
+                {bookmarksCount}
+              </span>
+            )}
+          </button>
+
+          {profile?.role === 'admin' && (
+            <button
+              onClick={() => { window.location.hash = '/admin'; }}
+              className="p-2 rounded-lg border border-amber-700/40 bg-amber-950/30 text-amber-300 hover:border-amber-500 transition-colors"
+              title="Admin panel" aria-label="Admin panel"
+            ><ShieldCheck className="w-4 h-4" /></button>
+          )}
+
+          <button
+            onClick={() => { void signOut(); }}
+            className="p-2 rounded-lg border border-orange-900/40 bg-zinc-950/80 text-zinc-400 hover:text-red-300 hover:border-red-700/50 transition-colors"
+            title="Sign out"
+            aria-label="Sign out"
+          >
+            <LogOut className="w-4 h-4" />
+          </button>
+
+          {/* Audio Feedback Toggle */}
+          <button
+            onClick={() => {
+              onToggleMute();
+              playClickSound();
+            }}
+            className={`p-2 rounded-lg border transition-colors ${
+              isMuted
+                ? 'border-zinc-800 bg-zinc-900/60 text-zinc-400 hover:text-zinc-300'
+                : 'border-orange-900/40 bg-orange-950/40 text-amber-400 hover:text-amber-300 shadow-[0_0_10px_rgba(249, 115, 22,0.2)]'
+            }`}
+            title={isMuted ? 'Sound SFX Muted (Click to enable)' : 'Sound SFX Enabled (Click to mute)'}
+          >
+            {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+          </button>
+
+        </div>
+
+      </div>
+
+      {/* Mobile Search Input */}
+      <div className="md:hidden px-4 pb-3">
+        <div className="relative w-full">
+          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" />
+          <input
+            type="text"
+            placeholder="Search batches, teachers, PDFs..."
+            value={searchQuery}
+            onChange={(e) => onSearchChange(e.target.value)}
+            className="w-full bg-zinc-950 border border-orange-900/40 rounded-xl pl-10 pr-4 py-2 text-xs text-white placeholder-zinc-400 focus:outline-none focus:border-orange-500 font-mono"
+          />
+        </div>
+      </div>
+    </header>
+  );
+};
