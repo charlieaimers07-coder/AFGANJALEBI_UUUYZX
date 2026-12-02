@@ -31,21 +31,13 @@ def home():
     }
 
 
-@app.get("/health")
-@app.head("/health")
-def health():
-    return {
-        "status": "healthy",
-        "service": "LEO Backend"
-    }
-app.add_middleware(CORSMiddleware, allow_origins=[x.strip() for x in os.getenv('WEB_ORIGIN', '*').split(',')], allow_credentials=False, allow_methods=['GET','POST','OPTIONS'], allow_headers=['Authorization','Content-Type','Range'], expose_headers=['Accept-Ranges','Content-Range','Content-Length'])
+
 TG_API_ID = int(os.getenv('TELEGRAM_API_ID', '0'))
 TG_API_HASH = os.getenv('TELEGRAM_API_HASH', '')
 TG_SESSION = os.getenv('TELEGRAM_SESSION', '')
 SUPABASE_URL = os.getenv('SUPABASE_URL', '').rstrip('/')
 SUPABASE_ANON_KEY = os.getenv('SUPABASE_ANON_KEY', '')
 MEDIA_SIGNING_SECRET = os.getenv('MEDIA_SIGNING_SECRET', '')
-WEB_ORIGIN = os.getenv('WEB_ORIGIN', '*')
 client: Optional[TelegramClient] = None
 
 @app.on_event('startup')
@@ -110,9 +102,22 @@ class ImportRequest(BaseModel):
     limit: int = 500
     subject_keyword: Optional[str] = None
 
-@app.get('/health')
+@app.get("/health")
+@app.head("/health")
 async def health():
-    return {'ok': True, 'telegram_connected': bool(client and client.is_connected() and await client.is_user_authorized())}
+    connected = False
+
+    if client and client.is_connected():
+        try:
+            connected = await client.is_user_authorized()
+        except Exception as e:
+            print(f"Telegram authorization check failed: {type(e).__name__}")
+
+    return {
+        "ok": True,
+        "service": "LEO Backend",
+        "telegram_connected": connected
+    }
 
 @app.get('/telegram/chats')
 async def chats(authorization: str = Header(default='')):
