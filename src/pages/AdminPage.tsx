@@ -174,9 +174,60 @@ export function AdminPage() {
       if (kind === 'chapters') setBatchChapters(JSON.stringify(next)); else setBatchNotes(JSON.stringify(next));
     } catch { setError('Draft data is invalid.'); }
   };
-  const removeSubject = (index: number) => updateDraft('chapters', items => items.filter((_, i) => i !== index));
-  const removeLecture = (chapterIndex: number, lectureIndex: number) => updateDraft('chapters', items => items.map((c, i) => i === chapterIndex ? { ...c, lectures: (c.lectures || []).filter((_: any, j: number) => j !== lectureIndex) } : c));
-  const removePdf = (index: number) => updateDraft('notes', items => items.filter((_, i) => i !== index));
+  // Existing batches are updated immediately in Supabase. New, unsaved batches
+  // remain local drafts until the admin creates the batch.
+  const persistContentChange = async (
+    kind: 'chapters' | 'notes',
+    updater: (items: any[]) => any[],
+    action: string,
+    description: string,
+  ) => {
+    if (!editingBatchId) {
+      updateDraft(kind, updater);
+      setMessage(`${description} removed from the draft. Save the batch to apply it.`);
+      return;
+    }
+    await run(async () => {
+      const { data, error: readError } = await supabase
+        .from('batches').select('chapters,notes').eq('id', editingBatchId).single();
+      if (readError || !data) throw new Error(friendlyError(readError?.message || 'Could not load batch content.'));
+      const current = kind === 'chapters' ? (data.chapters || []) : (data.notes || []);
+      const next = updater(Array.isArray(current) ? current : []);
+      const chapters = kind === 'chapters' ? next : (data.chapters || []);
+      const notes = kind === 'notes' ? next : (data.notes || []);
+      const totalLectures = (chapters || []).reduce((n: number, ch: any) => n + (Array.isArray(ch?.lectures) ? ch.lectures.length : 0), 0);
+      const { error: saveError } = await supabase.from('batches').update({
+        [kind]: next,
+        total_lectures: totalLectures,
+        total_notes: (notes || []).length,
+      }).eq('id', editingBatchId);
+      if (saveError) throw new Error(friendlyError(saveError.message));
+      if (kind === 'chapters') setBatchChapters(JSON.stringify(next, null, 2));
+      else setBatchNotes(JSON.stringify(next, null, 2));
+      await logAction(action, undefined, editingBatchId, { description });
+      setMessage(`${description} deleted successfully.`);
+      await loadData();
+    });
+  };
+
+  const removeSubject = (index: number) => {
+    let name = 'Subject';
+    try { name = JSON.parse(batchChapters)[index]?.name || name; } catch { /* keep fallback */ }
+    if (!window.confirm(`Delete subject “${name}” and all lectures inside it? This cannot be undone.`)) return;
+    void persistContentChange('chapters', items => items.filter((_, i) => i !== index), 'subject_deleted', name);
+  };
+  const removeLecture = (chapterIndex: number, lectureIndex: number) => {
+    let title = 'Lecture';
+    try { title = JSON.parse(batchChapters)[chapterIndex]?.lectures?.[lectureIndex]?.title || title; } catch { /* keep fallback */ }
+    if (!window.confirm(`Delete lecture “${title}”? This cannot be undone.`)) return;
+    void persistContentChange('chapters', items => items.map((c, i) => i === chapterIndex ? { ...c, lectures: (c.lectures || []).filter((_: any, j: number) => j !== lectureIndex) } : c), 'lecture_deleted', title);
+  };
+  const removePdf = (index: number) => {
+    let title = 'PDF';
+    try { title = JSON.parse(batchNotes)[index]?.title || title; } catch { /* keep fallback */ }
+    if (!window.confirm(`Delete PDF “${title}”? This cannot be undone.`)) return;
+    void persistContentChange('notes', items => items.filter((_, i) => i !== index), 'pdf_deleted', title);
+  };
 
   if (profile?.role !== 'admin') return <div className="min-h-screen bg-[#1a0a05] p-8 text-center text-orange-100">You do not have permission to view this page. <button onClick={() => navigate('/')} className="ml-2 underline">Return home</button></div>;
   const activeStudents = students.filter(s => s.role === 'student' && s.is_active).length;
@@ -237,14 +288,14 @@ export function AdminPage() {
             <input value={lectureDraftTitle} onChange={e => setLectureDraftTitle(e.target.value)} placeholder="Lecture title" className={field}/>
             <div className="grid grid-cols-2 gap-2"><input value={lectureDraftDuration} onChange={e => setLectureDraftDuration(e.target.value)} placeholder="Duration (e.g. 01:12:06)" className={field}/><input value={lectureDraftUrl} onChange={e => setLectureDraftUrl(e.target.value)} placeholder="Video URL" className={field}/></div>
             <button onClick={addLectureDraft} className="rounded-lg border border-amber-800 px-3 py-2 text-xs text-amber-300">+ Add lecture</button>
-            <div className="max-h-64 space-y-2 overflow-y-auto">{(() => { try { return JSON.parse(batchChapters).map((ch: any, ci: number) => <div key={ch.name + ci} className="rounded-lg border border-orange-950 p-2"><div className="flex items-center justify-between gap-2"><p className="text-sm font-semibold">{ch.name}</p><button onClick={() => removeSubject(ci)} className="text-xs text-red-300">Delete subject</button></div>{(ch.lectures || []).map((lec: any, li: number) => <div key={lec.id || li} className="flex items-center justify-between gap-2 py-1 pl-3 text-xs text-orange-100/65"><span className="truncate">{lec.title}</span><button onClick={() => removeLecture(ci, li)} className="shrink-0 text-red-300">Delete</button></div>)}</div>); } catch { return <p className="text-xs text-red-300">Invalid draft</p>; } })()}</div>
+            <div className="max-h-64 space-y-2 overflow-y-auto">{(() => { try { return JSON.parse(batchChapters).map((ch: any, ci: number) => <div key={ch.name + ci} className="rounded-lg border border-orange-950 p-2"><div className="flex items-center justify-between gap-2"><p className="text-sm font-semibold">{ch.name}</p><button disabled={busy} onClick={() => removeSubject(ci)} className="text-xs text-red-300 disabled:opacity-40">Delete subject</button></div>{(ch.lectures || []).map((lec: any, li: number) => <div key={lec.id || li} className="flex items-center justify-between gap-2 py-1 pl-3 text-xs text-orange-100/65"><span className="truncate">{lec.title}</span><button disabled={busy} onClick={() => removeLecture(ci, li)} className="shrink-0 text-red-300 disabled:opacity-40">Delete</button></div>)}</div>); } catch { return <p className="text-xs text-red-300">Invalid draft</p>; } })()}</div>
           </div>
           <div className="space-y-3 rounded-xl border border-orange-900/50 p-3">
             <h4 className="font-semibold text-amber-300">PDFs / notes</h4>
             <input value={noteDraftTitle} onChange={e => setNoteDraftTitle(e.target.value)} placeholder="PDF title" className={field}/>
             <input value={noteDraftUrl} onChange={e => setNoteDraftUrl(e.target.value)} placeholder="PDF URL" className={field}/>
             <button onClick={addNoteDraft} className="rounded-lg border border-amber-800 px-3 py-2 text-xs text-amber-300">+ Add PDF</button>
-            <div className="space-y-2">{(() => { try { return JSON.parse(batchNotes).map((note: any, ni: number) => <div key={note.id || ni} className="flex items-center justify-between gap-2 rounded-lg border border-orange-950 p-2 text-xs"><span className="truncate">{note.title}</span><button onClick={() => removePdf(ni)} className="shrink-0 text-red-300">Delete PDF</button></div>); } catch { return null; } })()}</div>
+            <div className="space-y-2">{(() => { try { return JSON.parse(batchNotes).map((note: any, ni: number) => <div key={note.id || ni} className="flex items-center justify-between gap-2 rounded-lg border border-orange-950 p-2 text-xs"><span className="truncate">{note.title}</span><button disabled={busy} onClick={() => removePdf(ni)} className="shrink-0 text-red-300 disabled:opacity-40">Delete PDF</button></div>); } catch { return null; } })()}</div>
           </div>
         </div>
         <p className="text-[11px] text-orange-100/40">Empty drafts stay empty. No sample subject, chapter or PDF is inserted automatically.</p>
