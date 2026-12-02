@@ -10,6 +10,23 @@ from telethon.sessions import StringSession
 from telethon.tl.types import DocumentAttributeVideo, DocumentAttributeFilename
 
 app = FastAPI(title='LEO Telegram Media Gateway', version='1.0.0')
+@app.get("/")
+@app.head("/")
+def home():
+    return {
+        "status": "online",
+        "service": "LEO Backend",
+        "message": "LEO API is running successfully"
+    }
+
+
+@app.get("/health")
+@app.head("/health")
+def health():
+    return {
+        "status": "healthy",
+        "service": "LEO Backend"
+    }
 app.add_middleware(CORSMiddleware, allow_origins=[x.strip() for x in os.getenv('WEB_ORIGIN', '*').split(',')], allow_credentials=False, allow_methods=['GET','POST','OPTIONS'], allow_headers=['Authorization','Content-Type','Range'], expose_headers=['Accept-Ranges','Content-Range','Content-Length'])
 TG_API_ID = int(os.getenv('TELEGRAM_API_ID', '0'))
 TG_API_HASH = os.getenv('TELEGRAM_API_HASH', '')
