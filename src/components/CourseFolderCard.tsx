@@ -27,7 +27,7 @@ export const CourseFolderCard = ({
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 bg-cover bg-center opacity-[0.58] transition-opacity duration-300 group-hover:opacity-[0.36]"
-          style={{ backgroundImage: `linear-gradient(90deg, rgba(25,9,3,.56), rgba(25,9,3,.45)), url("${folder.imageUrl.replace(/"/g, '%22')}")` }}
+          style={{ backgroundImage: `linear-gradient(90deg, rgba(25,9,3,.56), rgba(25,9,3,.40)), url("${folder.imageUrl.replace(/"/g, '%22')}")` }}
         />
       )}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#1f0d06]/20 via-transparent to-[#1f0d06]/55" />
