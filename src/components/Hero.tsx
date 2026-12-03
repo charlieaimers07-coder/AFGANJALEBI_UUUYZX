@@ -1,4 +1,3 @@
-
 import {
   Sparkles,
   ChevronRight,
@@ -13,21 +12,23 @@ import { playClickSound } from '../utils/audioFeedback';
 interface HeroProps {
   onScrollToFolders: () => void;
   totalCourses: number;
+  totalVideoLectures: number;
+  totalPdfDossiers: number;
   userId?: string;
 }
 
 export const Hero = ({
   onScrollToFolders,
   totalCourses,
+  totalVideoLectures,
+  totalPdfDossiers,
   userId,
 }: HeroProps) => {
   return (
     <div className="relative pt-8 pb-12 sm:pt-12 sm:pb-16 overflow-hidden rounded-3xl hero-photo border border-orange-500/30 shadow-[0_0_60px_-10px_rgba(249,115,22,0.5)]">
-
       <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-4xl h-96 bg-radial-gradient pointer-events-none -z-10" />
 
       <div className="max-w-5xl mx-auto px-4 sm:px-6 text-center space-y-6">
-
         <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-orange-500/30 bg-orange-950/40 backdrop-blur-sm text-xs font-mono text-amber-400">
           <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
           <span>WELCOME TO LEO's PLATFORM</span>
@@ -67,10 +68,9 @@ export const Hero = ({
         </div>
 
         <div className="pt-4 grid grid-cols-2 sm:grid-cols-4 gap-3 max-w-3xl mx-auto font-mono text-xs">
-
           <div className="p-3 rounded-xl border border-orange-950 bg-zinc-950/60 flex flex-col items-center">
             <span className="text-xl sm:text-2xl font-bold font-cinzel text-amber-400">
-              {totalCourses}
+              {totalCourses.toLocaleString('en-IN')}
             </span>
             <span className="text-[11px] text-zinc-300 flex items-center gap-1 mt-1">
               <Layers className="w-3 h-3 text-amber-400" />
@@ -80,7 +80,7 @@ export const Hero = ({
 
           <div className="p-3 rounded-xl border border-orange-950 bg-zinc-950/60 flex flex-col items-center">
             <span className="text-xl sm:text-2xl font-bold font-cinzel text-amber-400">
-              800+
+              {totalVideoLectures.toLocaleString('en-IN')}
             </span>
             <span className="text-[11px] text-zinc-300 flex items-center gap-1 mt-1">
               <Video className="w-3 h-3 text-amber-400" />
@@ -90,7 +90,7 @@ export const Hero = ({
 
           <div className="p-3 rounded-xl border border-orange-950 bg-zinc-950/60 flex flex-col items-center">
             <span className="text-xl sm:text-2xl font-bold font-cinzel text-amber-400">
-              450+
+              {totalPdfDossiers.toLocaleString('en-IN')}
             </span>
             <span className="text-[11px] text-zinc-300 flex items-center gap-1 mt-1">
               <FileText className="w-3 h-3 text-amber-400" />
@@ -107,7 +107,6 @@ export const Hero = ({
               Syllabus Coverage
             </span>
           </div>
-
         </div>
       </div>
     </div>
