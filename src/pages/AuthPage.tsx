@@ -86,7 +86,7 @@ export function AuthPage() {
     });
     setBusy(false);
     if (resetError) setError(messageFromError(resetError.message));
-    else setNotice('If an account exists for this email, a password reset email has been sent.');
+    else setNotice('If an account exists for this email, a password reset email has been sent. Check your inbox and spam folder.');
   };
 
   const handleReset = async (e: FormEvent) => {
