@@ -15,7 +15,7 @@ import { useHashRoute, navigate } from './router';
 import { toggleAudioMute, getAudioMuteState } from './utils/audioFeedback';
 import { useAuth } from './context/AuthContext';
 import { AuthPage } from './pages/AuthPage';
-import { Loader2 } from 'lucide-react';
+import { Loader2, ShieldCheck } from 'lucide-react';
 import { AdminPage } from './pages/AdminPage';
 import { supabase } from './lib/supabase';
 
@@ -57,12 +57,23 @@ export default function App() {
 
   const [catalogue, setCatalogue] = useState<CourseFolder[] | null>(null);
   const [worlds, setWorlds] = useState<World[]>([]);
+  const [batchAccessIds, setBatchAccessIds] = useState<string[]>([]);
+  const [batchContent, setBatchContent] = useState<
+    Record<string, { chapters: any[]; notes: any[] }>
+  >({});
+  const [contentLoading, setContentLoading] = useState(false);
+  const [contentError, setContentError] = useState('');
+
+  // Automatic refresh state
+  const [pendingAutoRefresh, setPendingAutoRefresh] = useState(false);
 
   // Load courses and folders from Supabase
   useEffect(() => {
     if (!user || !profile) {
       setCatalogue([]);
       setWorlds([]);
+      setBatchAccessIds([]);
+      setBatchContent({});
       return;
     }
 
@@ -70,21 +81,34 @@ export default function App() {
     setCatalogue(null);
 
     (async () => {
-      const [folderResult, batchResult] = await Promise.all([
+      const [folderResult, batchResult, accessResult] = await Promise.all([
         supabase.from('course_folders').select('*').order('name'),
-        supabase.from('batches').select('*').order('title'),
+
+        supabase
+          .from('batches')
+          .select(
+            'id,folder_id,code,title,faculty,category,category_name,description,tag,badge,accent_color,image_url,total_lectures,total_notes,rating,students_enrolled,telegram_group,is_active'
+          )
+          .order('title'),
+
+        profile?.role === 'admin'
+          ? Promise.resolve({ data: [], error: null } as any)
+          : supabase.from('student_batch_access').select('batch_id'),
       ]);
 
       if (!alive) return;
 
-      if (folderResult.error || batchResult.error) {
+      if (folderResult.error || batchResult.error || accessResult.error) {
         console.error(
           'Could not load LEO catalogue:',
-          folderResult.error?.message || batchResult.error?.message
+          folderResult.error?.message ||
+            batchResult.error?.message ||
+            accessResult.error?.message
         );
 
         setCatalogue([]);
         setWorlds([]);
+        setBatchAccessIds([]);
         return;
       }
 
@@ -124,12 +148,23 @@ export default function App() {
           rating: Number(b.rating || 0),
           studentsEnrolled: b.students_enrolled || '0',
           telegramGroup: b.telegram_group || undefined,
-          chapters: Array.isArray(b.chapters) ? b.chapters : [],
-          notes: Array.isArray(b.notes) ? b.notes : [],
+
+          // Private lecture/PDF payloads are fetched separately
+          // through a protected RPC.
+          chapters: [],
+          notes: [],
         };
       });
 
       setWorlds(mappedWorlds);
+
+      setBatchAccessIds(
+        profile?.role === 'admin'
+          ? mappedCourses.map((c) => c.id)
+          : (accessResult.data || []).map((row: any) => row.batch_id)
+      );
+
+      setBatchContent({});
       setCatalogue(mappedCourses);
     })();
 
@@ -183,24 +218,171 @@ export default function App() {
   // Route parsing
   const [, section, a, b] = path.split('/');
 
-  const folder =
+  const isBatchRoute =
     section === 'batch' ||
     section === 'watch' ||
-    section === 'notes'
+    section === 'notes';
+
+  const folder =
+    section === 'batch' || section === 'watch' || section === 'notes'
       ? availableCourses.find((c) => c.id === a) ?? null
       : null;
 
+  const hasBatchAccess = Boolean(
+    folder &&
+      (profile?.role === 'admin' || batchAccessIds.includes(folder.id))
+  );
+
+  const activeFolder = folder
+    ? {
+        ...folder,
+        ...(batchContent[folder.id] || {
+          chapters: [],
+          notes: [],
+        }),
+      }
+    : null;
+
+  // Load protected batch content
+  useEffect(() => {
+    if (
+      !isBatchRoute ||
+      !folder ||
+      !hasBatchAccess ||
+      batchContent[folder.id]
+    ) {
+      return;
+    }
+
+    let alive = true;
+
+    setContentLoading(true);
+    setContentError('');
+
+    (async () => {
+      const { data, error } = await supabase.rpc(
+        'leo_get_batch_content',
+        { p_batch_id: folder.id }
+      );
+
+      if (!alive) return;
+
+      if (error || !data) {
+        setContentError(
+          error?.message || 'Could not load this batch content.'
+        );
+      } else {
+        setBatchContent((previous) => ({
+          ...previous,
+          [folder.id]: {
+            chapters: Array.isArray(data.chapters)
+              ? data.chapters
+              : [],
+            notes: Array.isArray(data.notes)
+              ? data.notes
+              : [],
+          },
+        }));
+      }
+
+      setContentLoading(false);
+    })();
+
+    return () => {
+      alive = false;
+    };
+  }, [isBatchRoute, folder?.id, hasBatchAccess, batchContent]);
+
   const lecture =
-    section === 'watch' && folder
-      ? folder.chapters
-          .flatMap((c) => c.lectures)
+    section === 'watch' && activeFolder
+      ? activeFolder.chapters
+          .flatMap((c) => c.lectures || [])
           .find((l) => l.id === b) ?? null
       : null;
 
   const note =
-    section === 'notes' && folder
-      ? folder.notes.find((n) => n.id === b) ?? null
+    section === 'notes' && activeFolder
+      ? activeFolder.notes.find((n) => n.id === b) ?? null
       : null;
+
+  // =====================================================
+  // LEO AUTOMATIC WEBSITE UPDATE SYSTEM
+  // =====================================================
+
+  useEffect(() => {
+    if (!user || recoveryMode) return;
+
+    const isProtectedScreen = () => {
+      const currentPath = window.location.hash.replace(/^#/, '');
+      const currentSection = currentPath.split('/')[1] || '';
+
+      // Never automatically reload while:
+      // 1. A video lecture is open
+      // 2. A PDF is open
+      // 3. Admin panel is open
+
+      return ['watch', 'notes', 'admin'].includes(currentSection);
+    };
+
+    const checkForRefresh = () => {
+      // Don't refresh while the tab is hidden.
+      if (document.visibilityState !== 'visible') return;
+
+      if (isProtectedScreen()) {
+        // Keep the update pending until the protected screen is closed.
+        setPendingAutoRefresh(true);
+        return;
+      }
+
+      // Safe screen: refresh the latest deployed website.
+      window.location.reload();
+    };
+
+    // Check every 5 minutes.
+    const refreshTimer = window.setInterval(
+      checkForRefresh,
+      2 * 60 * 1000
+    );
+
+    // Check again when the user returns to the website.
+    const handleVisibilityChange = () => {
+      if (document.visibilityState !== 'visible') return;
+
+      if (pendingAutoRefresh && !isProtectedScreen()) {
+        window.location.reload();
+      }
+    };
+
+    document.addEventListener(
+      'visibilitychange',
+      handleVisibilityChange
+    );
+
+    return () => {
+      window.clearInterval(refreshTimer);
+
+      document.removeEventListener(
+        'visibilitychange',
+        handleVisibilityChange
+      );
+    };
+  }, [user?.id, recoveryMode, pendingAutoRefresh]);
+
+  // Apply a pending update after leaving the lecture, PDF or admin screen.
+  useEffect(() => {
+    const protectedSections = ['watch', 'notes', 'admin'];
+
+    if (
+      pendingAutoRefresh &&
+      !protectedSections.includes(section || '')
+    ) {
+      window.location.reload();
+    }
+  }, [pendingAutoRefresh, section]);
+
+  // =====================================================
+  // END AUTOMATIC WEBSITE UPDATE SYSTEM
+  // =====================================================
 
   // Search handling
   const handleSearch = (q: string) => {
@@ -223,11 +405,6 @@ export default function App() {
       setSearchQuery('');
     }
   }, [section]);
-
-  const isBatchRoute =
-    section === 'batch' ||
-    section === 'watch' ||
-    section === 'notes';
 
   // Loading
   if (
@@ -349,23 +526,92 @@ export default function App() {
             </div>
           )}
 
-          {/* Batch */}
-          {isBatchRoute && folder && (
-            <div className="pt-8">
-              <BatchPage
-                folder={folder}
-                onClose={() => navigate(`/world/${folder.category}`)}
-                onPlayLecture={(lec, f) =>
-                  navigate(`/watch/${f.id}/${lec.id}`)
-                }
-                onOpenPdf={(n, f) =>
-                  navigate(`/notes/${f.id}/${n.id}`)
-                }
-                completedLectureIds={completedLectureIds}
-                onToggleCompleteLecture={toggleComplete}
-              />
+          {/* Batch access restriction */}
+          {isBatchRoute && folder && !hasBatchAccess && (
+            <div className="page-in mx-auto max-w-2xl py-20 text-center">
+              <div className="rounded-2xl border border-amber-500/30 bg-[#1f0d06]/90 p-8 shadow-2xl">
+                <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full border border-amber-500/30 bg-amber-500/10 text-amber-300">
+                  <ShieldCheck className="h-7 w-7" />
+                </div>
+
+                <p className="font-mono text-[11px] tracking-[0.25em] text-amber-400">
+                  LEO BATCH ACCESS
+                </p>
+
+                <h2 className="mt-2 font-cinzel text-2xl font-bold text-white">
+                  {folder.title}
+                </h2>
+
+                <p className="mx-auto mt-3 max-w-md text-sm leading-6 text-zinc-300">
+                  This batch is visible in the catalogue, but its lectures
+                  and PDF materials are locked. Contact the LEO administrator
+                  to request access.
+                </p>
+
+                <div className="mt-6 inline-flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-950/40 px-4 py-2 text-xs font-mono text-amber-300">
+                  <ShieldCheck className="h-4 w-4" />
+                  ACCESS NOT GRANTED
+                </div>
+
+                <div className="mt-7">
+                  <button
+                    onClick={() => navigate(`/world/${folder.category}`)}
+                    className="rounded-lg border border-zinc-700 px-4 py-2 text-sm text-zinc-200 hover:border-amber-500/50"
+                  >
+                    Back to batches
+                  </button>
+                </div>
+              </div>
             </div>
           )}
+
+          {/* Batch loading */}
+          {isBatchRoute &&
+            folder &&
+            hasBatchAccess &&
+            contentLoading && (
+              <div className="flex min-h-[45vh] items-center justify-center gap-3 text-amber-300">
+                <Loader2 className="animate-spin" size={26} />
+                <span className="font-mono text-xs">
+                  LOADING AUTHORISED BATCH CONTENT…
+                </span>
+              </div>
+            )}
+
+          {/* Batch error */}
+          {isBatchRoute &&
+            folder &&
+            hasBatchAccess &&
+            contentError && (
+              <div className="page-in mx-auto max-w-2xl py-16 text-center text-sm text-red-300">
+                {contentError}
+              </div>
+            )}
+
+          {/* Batch content */}
+          {isBatchRoute &&
+            activeFolder &&
+            hasBatchAccess &&
+            !contentLoading &&
+            !contentError &&
+            batchContent[folder.id] && (
+              <div className="pt-8">
+                <BatchPage
+                  folder={activeFolder}
+                  onClose={() =>
+                    navigate(`/world/${activeFolder.category}`)
+                  }
+                  onPlayLecture={(lec, f) =>
+                    navigate(`/watch/${f.id}/${lec.id}`)
+                  }
+                  onOpenPdf={(n, f) =>
+                    navigate(`/notes/${f.id}/${n.id}`)
+                  }
+                  completedLectureIds={completedLectureIds}
+                  onToggleCompleteLecture={toggleComplete}
+                />
+              </div>
+            )}
 
         </main>
 
@@ -375,8 +621,10 @@ export default function App() {
       {/* Video Player */}
       <VideoPlayerModal
         lecture={lecture}
-        folder={folder}
-        onClose={() => folder && navigate(`/batch/${folder.id}`)}
+        folder={hasBatchAccess ? activeFolder : null}
+        onClose={() =>
+          folder && navigate(`/batch/${folder.id}`)
+        }
         onSelectLecture={(l) =>
           folder && navigate(`/watch/${folder.id}/${l.id}`)
         }
@@ -390,15 +638,15 @@ export default function App() {
         }
         onOpenPdfForBatch={() =>
           folder &&
-          folder.notes.length > 0 &&
-          navigate(`/notes/${folder.id}/${folder.notes[0].id}`)
+          activeFolder?.notes.length &&
+          navigate(`/notes/${folder.id}/${activeFolder.notes[0].id}`)
         }
       />
 
       {/* PDF Viewer */}
       <PdfViewerModal
         note={note}
-        folder={folder}
+        folder={hasBatchAccess ? activeFolder : null}
         onClose={() =>
           folder && navigate(`/batch/${folder.id}`)
         }
