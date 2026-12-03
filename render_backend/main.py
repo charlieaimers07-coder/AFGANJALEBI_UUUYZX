@@ -36,6 +36,7 @@ TG_SESSION = os.getenv("TELEGRAM_SESSION", "")
 
 SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
 SUPABASE_ANON_KEY = os.getenv("SUPABASE_ANON_KEY", "")
+SUPABASE_SERVICE_ROLE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
 MEDIA_SIGNING_SECRET = os.getenv("MEDIA_SIGNING_SECRET", "")
 
 client: Optional[TelegramClient] = None
@@ -138,6 +139,32 @@ async def admin(authorization: str):
         raise HTTPException(403, "LEO admin access required")
 
     return user, headers
+
+
+@app.delete("/admin/users/{user_id}")
+async def delete_auth_user(user_id: str, authorization: str = Header(default="")):
+    admin_user, _ = await admin(authorization)
+    if user_id == admin_user.get("id"):
+        raise HTTPException(400, "You cannot delete the account you are currently using")
+    if not SUPABASE_SERVICE_ROLE_KEY:
+        raise HTTPException(500, "SUPABASE_SERVICE_ROLE_KEY is not configured on the LEO backend")
+
+    headers = {
+        "apikey": SUPABASE_SERVICE_ROLE_KEY,
+        "Authorization": f"Bearer {SUPABASE_SERVICE_ROLE_KEY}",
+    }
+    async with httpx.AsyncClient(timeout=30) as h:
+        response = await h.delete(
+            f"{SUPABASE_URL}/auth/v1/admin/users/{user_id}",
+            headers=headers,
+        )
+    if response.status_code not in (200, 204):
+        try:
+            detail = response.json().get("msg") or response.json().get("message") or "Supabase rejected the deletion"
+        except Exception:
+            detail = "Supabase rejected the deletion"
+        raise HTTPException(response.status_code, detail)
+    return {"ok": True, "deleted_user_id": user_id}
 
 
 async def db_request(
