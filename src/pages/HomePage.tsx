@@ -1,4 +1,3 @@
-
 import { useState } from 'react';
 import { ArrowRight, Folder } from 'lucide-react';
 import { CourseFolder } from '../types';
@@ -28,6 +27,27 @@ export const HomePage = ({
   onExploreFolders,
 }: HomePageProps) => {
   const [showWorlds, setShowWorlds] = useState(false);
+
+  // Calculate the statistics from the catalogue data supplied to this page.
+  // These values recalculate automatically whenever the courses prop changes.
+  const totalCourses = courses.length;
+
+  const totalVideoLectures = courses.reduce(
+    (batchTotal, course) =>
+      batchTotal +
+      (course.chapters || []).reduce(
+        (chapterTotal, chapter) =>
+          chapterTotal + (chapter.lectures || []).length,
+        0
+      ),
+    0
+  );
+
+  // In this project, CourseFolder.notes contains the PDF dossier records.
+  const totalPdfDossiers = courses.reduce(
+    (batchTotal, course) => batchTotal + (course.notes || []).length,
+    0
+  );
 
   const q = searchQuery.trim().toLowerCase();
 
@@ -103,7 +123,9 @@ export const HomePage = ({
   return (
     <div className="page-in space-y-10 pt-6">
       <Hero
-        totalCourses={courses.length}
+        totalCourses={totalCourses}
+        totalVideoLectures={totalVideoLectures}
+        totalPdfDossiers={totalPdfDossiers}
         userId={userId}
         onScrollToFolders={handleExplore}
       />
