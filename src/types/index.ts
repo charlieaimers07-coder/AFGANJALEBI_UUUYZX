@@ -37,6 +37,8 @@ export interface NoteItem {
   downloadUrl?: string;
   previewContent?: string[];
   mimeType?: string;
+  fileType?: string;
+  fileName?: string;
   telegram?: TelegramMedia;
 }
 
