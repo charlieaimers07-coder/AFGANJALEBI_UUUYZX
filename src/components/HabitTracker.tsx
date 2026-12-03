@@ -1,7 +1,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Activity, Check, ChevronLeft, ChevronRight, Flame, Target
+  Activity, Check, ChevronLeft, ChevronRight, Flame, Target, Plus, X
 } from 'lucide-react';
 
 type Habit = { id: string; label: string };
@@ -35,6 +35,11 @@ export const HabitTracker = ({
 
   const [records, setRecords] = useState<Record<string, string[]>>({});
   const [loaded, setLoaded] = useState(false);
+
+  // Custom tasks exist only in React state. They are never written to localStorage or Supabase.
+  const [customTasks, setCustomTasks] = useState<Habit[]>([]);
+  const [customCompleted, setCustomCompleted] = useState<string[]>([]);
+  const [newTaskLabel, setNewTaskLabel] = useState('');
 
   const [month, setMonth] = useState(
     () => new Date(new Date().getFullYear(), new Date().getMonth(), 1)
@@ -88,6 +93,8 @@ export const HabitTracker = ({
   );
 
   const completedToday = records[todayKey] || [];
+  const totalTodayTasks = HABITS.length + customTasks.length;
+  const completedTodayCount = completedToday.length + customCompleted.length;
 
   const monthStats = useMemo(() => {
     const possible = daysInMonth * HABITS.length;
@@ -127,6 +134,32 @@ export const HabitTracker = ({
     )
     .join(' ');
 
+  const addCustomTask = () => {
+    const label = newTaskLabel.trim();
+    if (!label) return;
+
+    const task = {
+      id: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      label,
+    };
+
+    setCustomTasks(previous => [...previous, task]);
+    setNewTaskLabel('');
+  };
+
+  const toggleCustomTask = (taskId: string) => {
+    setCustomCompleted(previous =>
+      previous.includes(taskId)
+        ? previous.filter(id => id !== taskId)
+        : [...previous, taskId]
+    );
+  };
+
+  const removeCustomTask = (taskId: string) => {
+    setCustomTasks(previous => previous.filter(task => task.id !== taskId));
+    setCustomCompleted(previous => previous.filter(id => id !== taskId));
+  };
+
   const toggleHabit = (habitId: string) => {
     setRecords(previous => {
       const current = previous[todayKey] || [];
@@ -162,7 +195,7 @@ export const HabitTracker = ({
       month.getMonth() > today.getMonth());
 
   return (
-    <section className="max-w-4xl mx-auto w-full rounded-xl border border-orange-900/50 bg-[#1b0b05]/95 p-3 sm:p-4 text-left shadow-xl backdrop-blur-md">
+    <section className="max-w-4xl mx-auto w-full rounded-xl border border-orange-900/45 bg-[#1b0b05]/65 p-3 sm:p-4 text-left shadow-xl backdrop-blur-sm">
 
       {/* Compact Header */}
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
@@ -184,10 +217,10 @@ export const HabitTracker = ({
 
         <div className="rounded-lg border border-orange-900/50 bg-black/25 px-3 py-1.5 text-right">
           <div className="text-xl font-cinzel font-bold text-amber-400">
-            {completedToday.length}/{HABITS.length}
+            {completedTodayCount}/{totalTodayTasks}
           </div>
           <div className="text-[9px] text-zinc-500 font-mono">
-            TODAY'S HABITS
+            TODAY'S TASKS
           </div>
         </div>
       </div>
@@ -195,7 +228,7 @@ export const HabitTracker = ({
       <div className="grid lg:grid-cols-[0.9fr_1.1fr] gap-3">
 
         {/* Daily Habits */}
-        <div className="rounded-lg border border-orange-950/80 bg-black/20 p-3">
+        <div className="rounded-lg border border-orange-950/65 bg-black/10 p-3">
 
           <div className="flex items-center justify-between mb-2">
             <div className="font-mono text-[10px] text-zinc-300">
@@ -244,13 +277,47 @@ export const HabitTracker = ({
             })}
           </div>
 
-          <p className="text-[9px] text-zinc-600 mt-2">
-            Progress saved in this browser.
+          {customTasks.length > 0 && (
+            <div className="space-y-1.5 mt-2 pt-2 border-t border-orange-950/60">
+              <div className="text-[9px] font-mono tracking-wider text-amber-400/80">YOUR CUSTOM TASKS · SESSION ONLY</div>
+              {customTasks.map(task => {
+                const checked = customCompleted.includes(task.id);
+                return (
+                  <div key={task.id} className={`flex items-center gap-2 rounded-md border px-2.5 py-2 transition-all ${checked ? 'border-amber-500/50 bg-orange-950/30 text-amber-200' : 'border-zinc-800/70 bg-zinc-950/20 text-zinc-300'}`}>
+                    <button type="button" onClick={() => toggleCustomTask(task.id)} aria-label={`Mark ${task.label} ${checked ? 'incomplete' : 'complete'}`} className={`w-4 h-4 shrink-0 rounded flex items-center justify-center border ${checked ? 'border-amber-400 bg-amber-400 text-black' : 'border-zinc-600'}`}>
+                      {checked && <Check className="w-3 h-3" />}
+                    </button>
+                    <span className={`text-xs flex-1 min-w-0 break-words ${checked ? 'line-through opacity-70' : ''}`}>{task.label}</span>
+                    <button type="button" onClick={() => removeCustomTask(task.id)} aria-label={`Remove ${task.label}`} className="p-1 text-zinc-500 hover:text-red-300" title="Remove task">
+                      <X className="w-3 h-3" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          <form onSubmit={event => { event.preventDefault(); addCustomTask(); }} className="flex gap-1.5 mt-2">
+            <input
+              value={newTaskLabel}
+              onChange={event => setNewTaskLabel(event.target.value)}
+              placeholder="Add a new task..."
+              aria-label="New task name"
+              maxLength={80}
+              className="min-w-0 flex-1 rounded-md border border-orange-950/70 bg-black/25 px-2.5 py-2 text-xs text-white placeholder:text-zinc-600 outline-none focus:border-amber-500/60"
+            />
+            <button type="submit" disabled={!newTaskLabel.trim()} className="inline-flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-[10px] font-semibold text-amber-300 transition hover:bg-amber-500/20 disabled:cursor-not-allowed disabled:opacity-40">
+              <Plus className="w-3 h-3" /> Add
+            </button>
+          </form>
+
+          <p className="text-[9px] text-zinc-500/90 mt-2">
+            Built-in habit progress is saved in this browser. Custom tasks stay in this session only and are not uploaded or stored.
           </p>
         </div>
 
         {/* Monthly Overview */}
-        <div className="rounded-lg border border-orange-950/80 bg-black/20 p-3">
+        <div className="rounded-lg border border-orange-950/65 bg-black/10 p-3">
 
           <div className="flex items-center justify-between gap-1 mb-2">
 
