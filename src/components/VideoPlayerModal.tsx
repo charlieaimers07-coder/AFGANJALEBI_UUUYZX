@@ -1,11 +1,34 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { CourseFolder, Lecture } from '../types';
-import { 
-  X, Play, Pause, CheckCircle2, 
-  ChevronRight, ChevronLeft, Send, FileText 
+import {
+  X, Play, Pause, CheckCircle2,
+  ChevronRight, ChevronLeft, Send, FileText
 } from 'lucide-react';
 import { playClickSound } from '../utils/audioFeedback';
+
+const formatDuration = (raw: string | number | undefined): string => {
+  if (raw === undefined || raw === null || raw === '') {
+    return 'Duration unavailable';
+  }
+
+  const value = Number(raw);
+
+  if (!Number.isFinite(value) || value < 0) {
+    return String(raw);
+  }
+
+  const total = Math.floor(value);
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const seconds = total % 60;
+
+  const pad = (n: number) => String(n).padStart(2, '0');
+
+  return hours > 0
+    ? `${hours}:${pad(minutes)}:${pad(seconds)}`
+    : `${minutes}:${pad(seconds)}`;
+};
 
 interface VideoPlayerModalProps {
   lecture: Lecture | null;
@@ -32,24 +55,110 @@ export const VideoPlayerModal = ({
   const [activeTab, setActiveTab] = useState<'playlist' | 'notes'>('playlist');
   const [streamUrl, setStreamUrl] = useState('');
   const [streamError, setStreamError] = useState('');
+
   useEffect(() => {
-    let live = true; setStreamUrl(''); setStreamError('');
+    let live = true;
+
+    setStreamUrl('');
+    setStreamError('');
+
     const raw = lecture?.videoUrl || '';
-    if (!raw.startsWith('/media/')) { setStreamUrl(raw); return; }
+
+    if (!raw.startsWith('/media/')) {
+      setStreamUrl(raw);
+      return;
+    }
+
     const gateway = (import.meta.env.VITE_LEO_GATEWAY_URL || '').replace(/\/$/, '');
     const parts = raw.split('/').filter(Boolean);
-    if (!gateway || parts.length !== 4) { setStreamError('Telegram streaming gateway is not configured.'); return; }
-    (async () => { try { const { data } = await supabase.auth.getSession(); const response = await fetch(`${gateway}/media-ticket/${parts[1]}/${parts[2]}/${parts[3]}`, { headers: { Authorization: `Bearer ${data.session?.access_token || ''}` } }); const result = await response.json(); if (!response.ok) throw new Error(result.detail || 'Could not authorise this lecture.'); if (live) setStreamUrl(result.url); } catch (e) { if (live) setStreamError(e instanceof Error ? e.message : 'Stream failed.'); } })();
-    return () => { live = false; };
+
+    if (!gateway || parts.length !== 4) {
+      setStreamError('Telegram streaming gateway is not configured.');
+      return;
+    }
+
+    (async () => {
+      try {
+        const { data } = await supabase.auth.getSession();
+
+        const response = await fetch(
+          `${gateway}/media-ticket/${parts[1]}/${parts[2]}/${parts[3]}`,
+          {
+            headers: {
+              Authorization: `Bearer ${data.session?.access_token || ''}`,
+            },
+          }
+        );
+
+        const result = await response.json();
+
+        if (!response.ok) {
+          throw new Error(result.detail || 'Could not authorise this lecture.');
+        }
+
+        if (live) {
+          setStreamUrl(result.url);
+        }
+      } catch (e) {
+        if (live) {
+          setStreamError(
+            e instanceof Error ? e.message : 'Stream failed.'
+          );
+        }
+      }
+    })();
+
+    return () => {
+      live = false;
+    };
   }, [lecture?.id, lecture?.videoUrl]);
 
   if (!lecture || !folder) return null;
 
-  // Flatten all lectures in folder to allow Next/Prev
-  const allLectures: Lecture[] = folder.chapters.flatMap(c => c.lectures);
-  const currentIndex = allLectures.findIndex(l => l.id === lecture.id);
-  const prevLecture = currentIndex > 0 ? allLectures[currentIndex - 1] : null;
-  const nextLecture = currentIndex < allLectures.length - 1 ? allLectures[currentIndex + 1] : null;
+  // Identify the selected Telegram subject/topic.
+  const currentTopic = (
+    lecture.topic?.trim() ||
+    lecture.chapter?.trim() ||
+    ''
+  );
+
+  // Only show lectures belonging to the selected topic.
+  const matchingChapter = folder.chapters.find(
+    chapter => chapter.name.trim().toLowerCase() === currentTopic.toLowerCase()
+  );
+
+  const topicLectures = matchingChapter
+    ? matchingChapter.lectures
+    : folder.chapters
+        .flatMap(chapter => chapter.lectures)
+        .filter(item => {
+          const itemTopic = (
+            item.topic?.trim() ||
+            item.chapter?.trim() ||
+            ''
+          );
+
+          return itemTopic.toLowerCase() === currentTopic.toLowerCase();
+        });
+
+  // Never show unrelated lectures as a fallback.
+  const playlistLectures = topicLectures.some(item => item.id === lecture.id)
+    ? topicLectures
+    : [lecture];
+
+  const currentIndex = playlistLectures.findIndex(
+    item => item.id === lecture.id
+  );
+
+  const prevLecture =
+    currentIndex > 0
+      ? playlistLectures[currentIndex - 1]
+      : null;
+
+  const nextLecture =
+    currentIndex >= 0 && currentIndex < playlistLectures.length - 1
+      ? playlistLectures[currentIndex + 1]
+      : null;
 
   const speeds = [0.75, 1, 1.25, 1.5, 2];
 
@@ -61,15 +170,19 @@ export const VideoPlayerModal = ({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/90 backdrop-blur-lg animate-in fade-in duration-200">
       <div className="relative w-full max-w-6xl max-h-[94vh] flex flex-col rounded-2xl border border-orange-500/40 bg-[#1f0d06] shadow-2xl overflow-hidden glow-emerald">
-        
+
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-orange-950 bg-[#150703]">
           <div className="flex items-center gap-3">
             <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-orange-950 text-amber-300 border border-orange-600/30">
               {folder.code}
             </span>
+
             <div className="truncate max-w-md sm:max-w-xl">
-              <span className="text-[11px] font-mono text-amber-400 block">{folder.title}</span>
+              <span className="text-[11px] font-mono text-amber-400 block">
+                {folder.title}
+              </span>
+
               <h2 className="text-sm sm:text-base font-bold text-white truncate font-cinzel">
                 {lecture.title}
               </h2>
@@ -87,38 +200,78 @@ export const VideoPlayerModal = ({
           </button>
         </div>
 
-        {/* Player Layout: Left Video, Right Sidebar */}
+        {/* Player Layout */}
         <div className="flex-1 flex flex-col lg:flex-row overflow-hidden min-h-0">
-          
-          {/* Main Video View */}
+
+          {/* Main Video */}
           <div className="flex-1 flex flex-col bg-black">
-            
             <div className="relative w-full aspect-video bg-black flex items-center justify-center overflow-hidden border-b border-zinc-900">
-              {streamUrl ? <video key={streamUrl} src={streamUrl} controls autoPlay playsInline className="h-full w-full object-contain" /> : <div className="p-6 text-center text-sm text-amber-200">{streamError || 'Preparing secure Telegram stream…'}</div>}
+              {streamUrl ? (
+                <video
+                  key={streamUrl}
+                  src={streamUrl}
+                  controls
+                  controlsList="nodownload noremoteplayback"
+                  disablePictureInPicture
+                  disableRemotePlayback
+                  onContextMenu={event => event.preventDefault()}
+                  autoPlay
+                  playsInline
+                  className="h-full w-full object-contain"
+                  onPlay={event => {
+                    event.currentTarget.playbackRate = playbackSpeed;
+                    setIsPlaying(true);
+                  }}
+                  onPause={() => setIsPlaying(false)}
+                />
+              ) : (
+                <div className="p-6 text-center text-sm text-amber-200">
+                  {streamError || 'Preparing secure Telegram stream…'}
+                </div>
+              )}
             </div>
 
             {/* Video Controls Bar */}
             <div className="p-4 bg-[#1f0d06] border-t border-orange-950 space-y-3">
-              {/* Progress Slider */}
               <div className="flex items-center gap-3 font-mono text-xs text-zinc-400">
-                <span className="text-amber-400 font-semibold">LIVE FILE</span>
-                <div className="flex-1 text-zinc-500">Native player controls are available above.</div>
-                <span>{lecture.duration}</span>
+                <span className="text-amber-400 font-semibold">
+                  LIVE FILE
+                </span>
+
+                <div className="flex-1 text-zinc-500">
+                  Native player controls are available above.
+                </div>
+
+                <span>{formatDuration(lecture.duration)}</span>
               </div>
 
-              {/* Bottom Control Buttons */}
               <div className="flex flex-wrap items-center justify-between gap-3 text-xs font-mono">
-                
-                {/* Play/Pause & Nav */}
+
+                {/* Play/Pause and Navigation */}
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() => {
+                      const video = document.querySelector(
+                        'video'
+                      );
+
+                      if (video) {
+                        if (video.paused) {
+                          video.play().catch(() => {});
+                        } else {
+                          video.pause();
+                        }
+                      }
+
                       playClickSound();
-                      setIsPlaying(!isPlaying);
                     }}
                     className="p-2 rounded-lg bg-orange-950 border border-orange-500/40 text-amber-300 hover:bg-orange-900 transition-colors"
                   >
-                    {isPlaying ? <Pause className="w-4 h-4 fill-current" /> : <Play className="w-4 h-4 fill-current" />}
+                    {isPlaying ? (
+                      <Pause className="w-4 h-4 fill-current" />
+                    ) : (
+                      <Play className="w-4 h-4 fill-current" />
+                    )}
                   </button>
 
                   <button
@@ -158,25 +311,36 @@ export const VideoPlayerModal = ({
                   </button>
                 </div>
 
-                {/* Speed Selector Buttons */}
+                {/* Playback Speed */}
                 <div className="flex items-center gap-1.5 bg-zinc-950 p-1 rounded-lg border border-zinc-800">
-                  <span className="text-[10px] text-zinc-500 px-1 hidden sm:inline">SPEED:</span>
-                  {speeds.map((s) => (
+                  <span className="text-[10px] text-zinc-500 px-1 hidden sm:inline">
+                    SPEED:
+                  </span>
+
+                  {speeds.map(speed => (
                     <button
-                      key={s}
-                      onClick={() => handleSpeedChange(s)}
+                      key={speed}
+                      onClick={() => {
+                        handleSpeedChange(speed);
+
+                        const video = document.querySelector('video');
+
+                        if (video) {
+                          video.playbackRate = speed;
+                        }
+                      }}
                       className={`px-2 py-0.5 rounded text-[11px] transition-all ${
-                        playbackSpeed === s
+                        playbackSpeed === speed
                           ? 'bg-orange-500 text-black font-bold'
                           : 'text-zinc-400 hover:text-white hover:bg-zinc-800'
                       }`}
                     >
-                      {s}x
+                      {speed}x
                     </button>
                   ))}
                 </div>
 
-                {/* Mark as Completed & PDF Notes */}
+                {/* Complete and Notes */}
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() => {
@@ -190,7 +354,9 @@ export const VideoPlayerModal = ({
                     }`}
                   >
                     <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>{isCompleted ? 'Completed' : 'Mark Complete'}</span>
+                    <span>
+                      {isCompleted ? 'Completed' : 'Mark Complete'}
+                    </span>
                   </button>
 
                   <button
@@ -204,14 +370,13 @@ export const VideoPlayerModal = ({
                     <span className="hidden sm:inline">Notes</span>
                   </button>
                 </div>
-
               </div>
             </div>
           </div>
 
-          {/* Right Sidebar: Playlist / Scratchpad */}
+          {/* Right Sidebar */}
           <div className="w-full lg:w-80 border-t lg:border-t-0 lg:border-l border-orange-950 bg-[#1f0d06] flex flex-col max-h-72 lg:max-h-none">
-            
+
             {/* Sidebar Tabs */}
             <div className="flex items-center border-b border-zinc-900 font-mono text-xs">
               <button
@@ -225,7 +390,7 @@ export const VideoPlayerModal = ({
                     : 'border-transparent text-zinc-400 hover:text-white'
                 }`}
               >
-                Playlist ({allLectures.length})
+                Playlist ({playlistLectures.length})
               </button>
 
               <button
@@ -247,8 +412,9 @@ export const VideoPlayerModal = ({
             <div className="flex-1 overflow-y-auto p-3 space-y-2">
               {activeTab === 'playlist' && (
                 <div className="space-y-1.5">
-                  {allLectures.map((lec, idx) => {
+                  {playlistLectures.map((lec, idx) => {
                     const isCurrent = lec.id === lecture.id;
+
                     return (
                       <div
                         key={lec.id}
@@ -263,16 +429,19 @@ export const VideoPlayerModal = ({
                         }`}
                       >
                         <span className="font-mono text-[11px] text-zinc-500 shrink-0 mt-0.5">
-                          {idx + 1 < 10 ? `0${idx + 1}` : idx + 1}
+                          {String(idx + 1).padStart(2, '0')}
                         </span>
+
                         <div className="flex-1 min-w-0">
                           <h4 className="text-xs font-medium line-clamp-2">
                             {lec.title}
                           </h4>
+
                           <span className="text-[10px] font-mono text-zinc-500 block mt-1">
-                            {lec.duration} • {lec.chapter}
+                            {formatDuration(lec.duration)}
                           </span>
                         </div>
+
                         {isCurrent && (
                           <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse mt-1 shrink-0" />
                         )}
@@ -287,12 +456,14 @@ export const VideoPlayerModal = ({
                   <div className="text-xs text-zinc-400 font-mono">
                     Personal quick notes for this lecture:
                   </div>
+
                   <textarea
                     value={notes}
-                    onChange={(e) => setNotes(e.target.value)}
+                    onChange={e => setNotes(e.target.value)}
                     placeholder="Type key formulas, shortcuts or timestamp notes here..."
                     className="flex-1 w-full bg-black/80 border border-zinc-800 rounded-lg p-3 text-xs text-white placeholder-zinc-600 focus:outline-none focus:border-orange-500 font-mono resize-none min-h-[160px]"
                   />
+
                   <div className="text-[10px] font-mono text-amber-400/80 text-right">
                     Auto-saved in session
                   </div>
@@ -300,18 +471,15 @@ export const VideoPlayerModal = ({
               )}
             </div>
 
-            {/* Sidebar Bottom Banner */}
+            {/* Sidebar Bottom */}
             <div className="p-3 border-t border-zinc-900 bg-[#150703] flex items-center justify-between text-xs font-mono text-zinc-400">
               <span className="flex items-center gap-1.5 text-cyan-400">
                 <Send className="w-3.5 h-3.5" />
                 LEO STUDY SUPPORT
               </span>
             </div>
-
           </div>
-
         </div>
-
       </div>
     </div>
   );
