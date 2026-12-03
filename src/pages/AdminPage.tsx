@@ -32,6 +32,7 @@ export function AdminPage() {
   const [batchCode, setBatchCode] = useState('');
   const [batchFaculty, setBatchFaculty] = useState('');
   const [batchDescription, setBatchDescription] = useState('');
+  const [batchImageUrl, setBatchImageUrl] = useState('');
   const [batchChapters, setBatchChapters] = useState(defaultChapters);
   const [batchNotes, setBatchNotes] = useState(defaultNotes);
   const [subjectDraft, setSubjectDraft] = useState('');
@@ -104,19 +105,19 @@ export function AdminPage() {
     const parent = folders.find(f => f.id === batchFolder); if (!parent) { setError('Choose a valid folder.'); return; }
     const totalLectures = chapters.reduce((n, ch) => n + (Array.isArray(ch?.lectures) ? ch.lectures.length : 0), 0);
     await run(async () => {
-      const payload = { id, folder_id: parent.id, code: batchCode.trim(), title: batchTitle.trim(), faculty: batchFaculty.trim() || parent.name, category: parent.slug, category_name: parent.name, description: batchDescription.trim(), tag: batchCode.trim(), total_lectures: totalLectures, total_notes: notes.length, chapters, notes };
+      const payload = { id, folder_id: parent.id, code: batchCode.trim(), title: batchTitle.trim(), faculty: batchFaculty.trim() || parent.name, category: parent.slug, category_name: parent.name, description: batchDescription.trim(), image_url: batchImageUrl.trim() || null, tag: batchCode.trim(), total_lectures: totalLectures, total_notes: notes.length, chapters, notes };
       const result = editingBatchId
         ? await supabase.from('batches').update(payload).eq('id', editingBatchId)
         : await supabase.from('batches').insert({ ...payload, is_active: true });
       if (result.error) throw new Error(friendlyError(result.error.message));
       await logAction(editingBatchId ? 'batch_updated' : 'batch_created', undefined, id, { title: batchTitle.trim(), folder: parent.name });
-      setSelectedCatalogueBatchId(id); setEditingBatchId(null); setBatchId(''); setBatchTitle(''); setBatchCode(''); setBatchFaculty(''); setBatchDescription(''); setBatchChapters(defaultChapters); setBatchNotes(defaultNotes); setMessage(editingBatchId ? 'Batch updated.' : 'Batch created with chapters, lectures and notes.'); await loadData();
+      setSelectedCatalogueBatchId(id); setEditingBatchId(null); setBatchId(''); setBatchTitle(''); setBatchCode(''); setBatchFaculty(''); setBatchDescription(''); setBatchImageUrl(''); setBatchChapters(defaultChapters); setBatchNotes(defaultNotes); setMessage(editingBatchId ? 'Batch updated.' : 'Batch created with chapters, lectures and notes.'); await loadData();
     });
   };
   const editBatch = async (b: any) => {
     const { data, error: e } = await supabase.from('batches').select('*').eq('id', b.id).single();
     if (e || !data) { setError(friendlyError(e?.message || 'Could not load this batch.')); return; }
-    setSelectedFolderId(data.folder_id || ''); setSelectedCatalogueBatchId(data.id); setEditingBatchId(data.id); setBatchFolder(data.folder_id || ''); setBatchId(data.id); setBatchTitle(data.title || ''); setBatchCode(data.code || ''); setBatchFaculty(data.faculty || ''); setBatchDescription(data.description || '');
+    setSelectedFolderId(data.folder_id || ''); setSelectedCatalogueBatchId(data.id); setEditingBatchId(data.id); setBatchFolder(data.folder_id || ''); setBatchId(data.id); setBatchTitle(data.title || ''); setBatchCode(data.code || ''); setBatchFaculty(data.faculty || ''); setBatchDescription(data.description || ''); setBatchImageUrl(data.image_url || '');
     setBatchChapters(JSON.stringify(data.chapters || [], null, 2)); setBatchNotes(JSON.stringify(data.notes || [], null, 2));
     setMessage(`Editing ${data.title}. Update the form and save changes.`);
     document.getElementById('batch-editor')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -156,6 +157,26 @@ export function AdminPage() {
     if (s.id === user?.id) { setError('Use a separate admin account to change your own status.'); return; }
     await run(async () => { const next = !s.is_active; const { error: e } = await supabase.from('profiles').update({ is_active: next }).eq('id', s.id); if (e) throw new Error(friendlyError(e.message)); await logAction(next ? 'student_reactivated' : 'student_suspended', s.id, undefined, { email: s.email }); setMessage(`${s.full_name || s.email} ${next ? 'reactivated' : 'suspended'}.`); await loadData(); });
   };
+  const deleteStudent = async (s: LeoProfile) => {
+    if (s.id === user?.id) { setError('You cannot delete the account you are currently using.'); return; }
+    const confirmation = window.prompt(`Permanently delete ${s.email} and all account access? This cannot be undone. Type DELETE to confirm.`);
+    if (confirmation !== 'DELETE') return;
+    await run(async () => {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
+      const api = (import.meta.env.VITE_LEO_GATEWAY_URL || '').replace(/\/$/, '');
+      if (!token || !api) throw new Error('Session or LEO backend URL is missing.');
+      const response = await fetch(`${api}/admin/users/${encodeURIComponent(s.id)}`, {
+        method: 'DELETE', headers: { Authorization: `Bearer ${token}` },
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.detail || 'Could not delete this user.');
+      await logAction('student_deleted', s.id, undefined, { email: s.email });
+      setMessage(`${s.email} was permanently deleted.`);
+      await loadData();
+    });
+  };
+
   const toggleBatch = async (b: BatchRow) => {
     await run(async () => { const { error: e } = await supabase.from('batches').update({ is_active: !b.is_active }).eq('id', b.id); if (e) throw new Error(friendlyError(e.message)); await logAction(b.is_active ? 'batch_deactivated' : 'batch_activated', undefined, b.id); setMessage(`${b.title} updated.`); await loadData(); });
   };
@@ -268,7 +289,7 @@ export function AdminPage() {
               <button onClick={() => void toggleBatch(b)} className="rounded border border-amber-900 px-2 py-1 text-[10px] text-amber-300">{b.is_active ? 'Active' : 'Inactive'}</button>
               <button onClick={() => void deleteBatch(b)} className="rounded p-2 text-red-300"><Trash2 size={14}/></button>
             </div>)}</div>
-            <button onClick={() => { setEditingBatchId(null); setSelectedCatalogueBatchId(''); setBatchFolder(selectedFolderId); setBatchId(''); setBatchTitle(''); setBatchCode(''); setBatchFaculty(''); setBatchDescription(''); setBatchChapters('[]'); setBatchNotes('[]'); }} className="rounded-lg border border-amber-800 px-3 py-2 text-xs text-amber-300"><Plus size={13} className="inline"/> Add batch to this folder</button>
+            <button onClick={() => { setEditingBatchId(null); setSelectedCatalogueBatchId(''); setBatchFolder(selectedFolderId); setBatchId(''); setBatchTitle(''); setBatchCode(''); setBatchFaculty(''); setBatchDescription(''); setBatchImageUrl(''); setBatchChapters('[]'); setBatchNotes('[]'); }} className="rounded-lg border border-amber-800 px-3 py-2 text-xs text-amber-300"><Plus size={13} className="inline"/> Add batch to this folder</button>
           </>}
         </div>
       </div>
@@ -280,6 +301,8 @@ export function AdminPage() {
           <input value={batchId} onChange={e => setBatchId(e.target.value)} placeholder="Batch ID (optional)" className={field}/>
           <input value={batchFaculty} onChange={e => setBatchFaculty(e.target.value)} placeholder="Faculty / teacher (optional)" className={field}/>
           <textarea value={batchDescription} onChange={e => setBatchDescription(e.target.value)} placeholder="Batch description" rows={2} className={field}/>
+          <input value={batchImageUrl} onChange={e => setBatchImageUrl(e.target.value)} placeholder="Batch background image URL (optional)" className={field}/>
+          <p className="text-[11px] text-orange-100/40">Paste a public image URL. The image appears softly behind the batch card.</p>
         </div>
         <div className="grid gap-4 lg:grid-cols-2">
           <div className="space-y-3 rounded-xl border border-orange-900/50 p-3">
@@ -304,7 +327,7 @@ export function AdminPage() {
       </div>}
     </section>}
     {tab === 'telegram' && <TelegramImportPanel batches={batches.map(b => ({ id: b.id, title: b.title }))} onImported={() => void loadData()} />}
-    {tab === 'students' && <section className={panel}><div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className="font-cinzel text-xl font-bold">Registered students</h2><div className="relative"><Search className="absolute left-3 top-1/2 -translate-y-1/2 text-orange-100/40" size={15}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search name or email" className="rounded-xl border border-orange-900 bg-[#170803] py-2 pl-9 pr-3 text-sm"/></div></div><div className="space-y-2">{filteredStudents.map(s => <div key={s.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-orange-950 p-3"><div><p className="font-semibold">{s.full_name || 'Unnamed student'}</p><p className="text-xs text-orange-100/50">{s.email} · {s.is_active ? 'Active' : 'Suspended'} · {grants.filter(g => g.student_id === s.id).length} grants</p></div><button disabled={busy || s.id === user?.id} onClick={() => void toggleStudent(s)} className="rounded-lg border border-orange-900 px-3 py-2 text-xs">{s.is_active ? 'Suspend' : 'Reactivate'}</button></div>)}</div></section>}
+    {tab === 'students' && <section className={panel}><div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className="font-cinzel text-xl font-bold">Registered students</h2><div className="relative"><Search className="absolute left-3 top-1/2 -translate-y-1/2 text-orange-100/40" size={15}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search name or email" className="rounded-xl border border-orange-900 bg-[#170803] py-2 pl-9 pr-3 text-sm"/></div></div><div className="space-y-2">{filteredStudents.map(s => <div key={s.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-orange-950 p-3"><div><p className="font-semibold">{s.full_name || 'Unnamed student'}</p><p className="text-xs text-orange-100/50">{s.email} · {s.is_active ? 'Active' : 'Suspended'} · {grants.filter(g => g.student_id === s.id).length} grants</p></div><div className="flex gap-2"><button disabled={busy || s.id === user?.id} onClick={() => void toggleStudent(s)} className="rounded-lg border border-orange-900 px-3 py-2 text-xs">{s.is_active ? 'Suspend' : 'Reactivate'}</button><button disabled={busy || s.id === user?.id} onClick={() => void deleteStudent(s)} className="flex items-center gap-1 rounded-lg border border-red-900 px-3 py-2 text-xs text-red-300 hover:bg-red-950/40"><Trash2 size={13}/> Delete user</button></div></div>)}</div></section>}
     {tab === 'suspended' && <section className={panel}><h2 className="mb-4 font-cinzel text-xl font-bold">Suspended accounts</h2>{suspended.map(s => <div key={s.id} className="mb-2 flex items-center justify-between rounded-xl border border-orange-950 p-3"><div><p>{s.full_name || s.email}</p><p className="text-xs text-orange-100/50">{s.email}</p></div><button disabled={busy} onClick={() => void toggleStudent(s)} className="rounded-lg border border-emerald-900 px-3 py-2 text-xs text-emerald-300">Reactivate</button></div>)}</section>}
     {tab === 'access' && <section className={panel}><h2 className="font-cinzel text-xl font-bold">Assign batch access</h2><p className="mb-4 mt-1 text-sm text-orange-100/50">New students receive no batch access until an admin assigns it.</p><div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]"><select value={selectedStudent} onChange={e => setSelectedStudent(e.target.value)} className={field}><option value="">Choose student</option>{students.filter(s => s.role === 'student' && s.is_active).map(s => <option key={s.id} value={s.id}>{s.full_name || s.email} — {s.email}</option>)}</select><select value={selectedBatch} onChange={e => setSelectedBatch(e.target.value)} className={field}><option value="">Choose batch</option>{batches.filter(b => b.is_active).map(b => <option key={b.id} value={b.id}>{b.title}</option>)}</select><button disabled={busy} onClick={() => void grantAccess()} className="rounded-xl bg-amber-400 px-4 py-3 text-sm font-bold text-[#210b02]">Grant access</button></div><h3 className="mb-3 mt-7 font-semibold">Current permissions</h3><div className="space-y-2">{grants.map(g => { const st = students.find(s => s.id === g.student_id); const ba = batches.find(b => b.id === g.batch_id); return <div key={g.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-orange-950 p-3"><div><p className="text-sm font-semibold">{st?.full_name || st?.email || 'Unknown student'}</p><p className="text-xs text-orange-100/50">{ba?.title || g.batch_id} · {st?.email || ''}</p></div><button disabled={busy} onClick={() => void revokeAccess(g)} className="rounded-lg border border-red-900 px-3 py-2 text-xs text-red-300">Revoke</button></div>; })}</div></section>}
     <footer className="text-center text-[10px] tracking-wider text-orange-100/30">LEO ADMIN · Admin-only catalogue management</footer>
