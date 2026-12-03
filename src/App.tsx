@@ -118,6 +118,7 @@ export default function App() {
           tag: b.tag || '',
           badge: b.badge || undefined,
           accentColor: b.accent_color || 'emerald',
+          imageUrl: b.image_url || undefined,
           totalLectures: Number(b.total_lectures || 0),
           totalNotes: Number(b.total_notes || 0),
           rating: Number(b.rating || 0),
