@@ -54,6 +54,7 @@ export interface CourseFolder {
   tag: string;
   badge?: string;
   accentColor?: string;
+  imageUrl?: string;
 
   totalLectures: number;
   totalNotes: number;
