@@ -1,4 +1,3 @@
-
 import os
 import re
 import time
@@ -19,7 +18,7 @@ from telethon.tl.types import (
     DocumentAttributeFilename,
 )
 
-app = FastAPI(title="LEO Telegram Media Gateway", version="2.0.0")
+app = FastAPI(title="LEO Telegram Media Gateway", version="2.1.0")
 
 WEB_ORIGIN = os.getenv("WEB_ORIGIN", "").rstrip("/")
 
@@ -178,6 +177,10 @@ def require_telegram():
 
 
 def file_meta(msg):
+    """
+    Recognise PDF, HTML/HTM and video Telegram documents.
+    Returns None for unsupported Telegram media.
+    """
     media = getattr(msg, "media", None)
 
     if not media:
@@ -188,13 +191,16 @@ def file_meta(msg):
     if not doc:
         return None
 
-    mime = getattr(doc, "mime_type", "") or ""
+    mime = (
+        getattr(doc, "mime_type", "") or ""
+    ).lower().split(";")[0].strip()
+
     name = ""
     duration = None
 
     for attribute in getattr(doc, "attributes", []):
         if isinstance(attribute, DocumentAttributeFilename):
-            name = attribute.file_name
+            name = attribute.file_name or ""
 
         elif isinstance(attribute, DocumentAttributeVideo):
             duration = attribute.duration
@@ -202,9 +208,19 @@ def file_meta(msg):
     if not name:
         name = "Telegram media"
 
+    extension = os.path.splitext(name.lower())[1]
+
     is_pdf = (
         mime == "application/pdf"
-        or name.lower().endswith(".pdf")
+        or extension == ".pdf"
+    )
+
+    is_html = (
+        mime in (
+            "text/html",
+            "application/xhtml+xml",
+        )
+        or extension in (".html", ".htm")
     )
 
     is_video = (
@@ -212,17 +228,25 @@ def file_meta(msg):
         or duration is not None
     )
 
-    if not is_pdf and not is_video:
+    # Keep video classification separate from document classification.
+    if is_pdf:
+        kind = "pdf"
+        final_mime = "application/pdf"
+    elif is_html:
+        kind = "html"
+        final_mime = "text/html; charset=utf-8"
+    elif is_video:
+        kind = "video"
+        final_mime = mime or "video/mp4"
+    else:
         return None
 
     return {
-        "kind": "pdf" if is_pdf else "video",
+        "kind": kind,
         "file_name": name,
-        "mime_type": mime or (
-            "application/pdf" if is_pdf else "video/mp4"
-        ),
+        "mime_type": final_mime,
         "duration": duration,
-        "size": getattr(doc, "size", 0),
+        "size": getattr(doc, "size", 0) or 0,
     }
 
 
@@ -320,8 +344,7 @@ async def import_group(
     except Exception:
         entity = await client.get_entity(payload.chat_id)
 
-    # Read messages first. Topic creation messages must be identified
-    # before media messages are assigned to their topics.
+    # Read messages first so topic headings can be resolved before import.
     messages = []
 
     async for msg in client.iter_messages(
@@ -331,14 +354,13 @@ async def import_group(
     ):
         messages.append(msg)
 
-    # Telegram forum topic root ID -> actual topic name. A topic's
-    # creation message may be older than the import limit, so resolve
-    # missing root messages directly from Telegram as well.
+    # Telegram forum topic root ID -> topic name.
     topic_names = {}
 
     for msg in messages:
         action = getattr(msg, "action", None)
         topic_title = clean_title(getattr(action, "title", None))
+
         if topic_title:
             topic_names[int(msg.id)] = topic_title
 
@@ -347,23 +369,29 @@ async def import_group(
         for msg in messages
         if (topic_id := get_topic_id(msg)) is not None
     }
+
     missing_topic_ids = referenced_topic_ids.difference(topic_names)
 
     for topic_id in missing_topic_ids:
         try:
-            root_message = await client.get_messages(entity, ids=topic_id)
+            root_message = await client.get_messages(
+                entity,
+                ids=topic_id,
+            )
+
             action = getattr(root_message, "action", None)
             topic_title = clean_title(getattr(action, "title", None))
+
             if topic_title:
                 topic_names[topic_id] = topic_title
+
         except Exception as exc:
             print(
                 f"Could not resolve Telegram topic {topic_id}: "
                 f"{type(exc).__name__}"
             )
 
-    # Associate media with its Telegram forum topic. In ordinary groups,
-    # also map replies to the text heading that introduced a subject.
+    # Associate media with forum topics or ordinary text headings.
     message_topics = {}
     heading_topics = {}
     current_subject = None
@@ -371,7 +399,10 @@ async def import_group(
     for msg in messages:
         topic_id = get_topic_id(msg)
         reply = getattr(msg, "reply_to", None)
-        reply_to_id = getattr(reply, "reply_to_msg_id", None) if reply else None
+        reply_to_id = (
+            getattr(reply, "reply_to_msg_id", None)
+            if reply else None
+        )
 
         subject = topic_names.get(topic_id) if topic_id else None
 
@@ -384,7 +415,7 @@ async def import_group(
         if subject:
             current_subject = subject
 
-        # Non-forum groups: standalone text-only posts act as subject headings.
+        # In ordinary groups, standalone text messages can be subject headings.
         if (
             not subject
             and not topic_id
@@ -392,8 +423,10 @@ async def import_group(
             and not getattr(msg, "media", None)
         ):
             text = clean_title(getattr(msg, "message", ""))
+
             if text and len(text) <= 100 and not text.startswith("http"):
-                heading = re.sub(r"^[\\W_\\d]+", "", text).strip()
+                heading = re.sub(r"^[\W_\d]+", "", text).strip()
+
                 if heading:
                     subject = heading
                     current_subject = heading
@@ -403,7 +436,10 @@ async def import_group(
             message_topics[int(msg.id)] = subject
         elif topic_id and topic_names.get(topic_id):
             message_topics[int(msg.id)] = topic_names[topic_id]
-        elif reply_to_id is not None and int(reply_to_id) in heading_topics:
+        elif (
+            reply_to_id is not None
+            and int(reply_to_id) in heading_topics
+        ):
             message_topics[int(msg.id)] = heading_topics[int(reply_to_id)]
         elif current_subject:
             message_topics[int(msg.id)] = current_subject
@@ -418,7 +454,7 @@ async def import_group(
             },
         )
 
-    # Track imported Telegram messages to prevent duplicates.
+    # Import supported files and update previously imported messages.
     for msg in messages:
         meta = file_meta(msg)
 
@@ -427,6 +463,7 @@ async def import_group(
 
         subject = message_topics.get(int(msg.id))
 
+        # Preserve the existing topic-based organisation rule.
         if not subject:
             skipped += 1
             continue
@@ -460,9 +497,14 @@ async def import_group(
         )
 
         caption = clean_title(msg.message)
-        title = caption.splitlines()[0][:160] if caption else meta["file_name"]
+        title = (
+            caption.splitlines()[0][:160]
+            if caption
+            else meta["file_name"]
+        )
 
-        if meta["kind"] == "pdf":
+        # PDFs and HTML documents are stored in batch.notes.
+        if meta["kind"] in ("pdf", "html"):
             entry = {
                 "id": item_id,
                 "title": title,
@@ -473,18 +515,22 @@ async def import_group(
                 "downloadUrl": stream_url,
                 "telegram": media_ref,
                 "mimeType": meta["mime_type"],
+                "fileType": meta["kind"],
+                "fileName": meta["file_name"],
             }
 
             existing_index = next(
                 (
                     i for i, old in enumerate(notes)
-                    if old.get("id") == item_id
-                    or (
-                        old.get("telegram", {}).get("chat_id")
-                        == str(payload.chat_id)
-                        and str(
-                            old.get("telegram", {}).get("message_id")
-                        ) == str(msg.id)
+                    if (
+                        old.get("id") == item_id
+                        or (
+                            old.get("telegram", {}).get("chat_id")
+                            == str(payload.chat_id)
+                            and str(
+                                old.get("telegram", {}).get("message_id")
+                            ) == str(msg.id)
+                        )
                     )
                 ),
                 None,
@@ -500,7 +546,8 @@ async def import_group(
                 }
                 updated_count += 1
 
-        else:
+        # Videos remain in their topic's chapter lectures.
+        elif meta["kind"] == "video":
             entry = {
                 "id": item_id,
                 "title": title,
@@ -510,6 +557,8 @@ async def import_group(
                 "videoUrl": stream_url,
                 "telegram": media_ref,
                 "mimeType": meta["mime_type"],
+                "fileName": meta["file_name"],
+                "fileType": "video",
             }
 
             existing_location = None
@@ -586,8 +635,8 @@ async def import_group(
         "lectures": total_lectures,
         "notes": len(notes),
         "message": (
-            "Telegram media imported with topic-wise "
-            "lecture and PDF organization."
+            "Telegram PDFs, HTML documents and videos imported "
+            "with topic-wise organisation."
         ),
     }
 
@@ -612,6 +661,9 @@ def verify_token(token):
             token + "=" * (-len(token) % 4)
         )
 
+        if len(data) < 34:
+            raise ValueError()
+
         raw = data[:-33]
         separator = data[-33:-32]
         sig = data[-32:]
@@ -628,7 +680,9 @@ def verify_token(token):
         if not hmac.compare_digest(sig, expected):
             raise ValueError()
 
-        batch_id, chat_id, msg_id, user_id, exp = raw.decode().split("|")
+        batch_id, chat_id, msg_id, user_id, exp = (
+            raw.decode().split("|")
+        )
 
         if int(exp) < int(time.time()):
             raise ValueError()
@@ -678,10 +732,16 @@ async def media_ticket(
         )
 
         if not grants:
-            raise HTTPException(403, "You do not have access to this batch")
+            raise HTTPException(
+                403,
+                "You do not have access to this batch",
+            )
 
     if not MEDIA_SIGNING_SECRET:
-        raise HTTPException(503, "Media signing secret is not configured")
+        raise HTTPException(
+            503,
+            "Media signing secret is not configured",
+        )
 
     exp = int(time.time()) + 900
 
@@ -726,34 +786,57 @@ async def stream_media(
 
         doc = getattr(msg.media, "document", None)
 
-        size = getattr(doc, "size", 0)
-        mime = (
-            getattr(doc, "mime_type", "application/octet-stream")
-            or "application/octet-stream"
-        )
+        if not doc:
+            raise HTTPException(404, "Telegram document not found")
+
+        # Derive the MIME type from the recognised file metadata.
+        meta = file_meta(msg)
+
+        if meta:
+            mime = meta["mime_type"]
+        else:
+            mime = (
+                getattr(doc, "mime_type", None)
+                or "application/octet-stream"
+            )
+
+        size = getattr(doc, "size", 0) or 0
+
+        if size <= 0:
+            raise HTTPException(416, "Invalid or empty media file")
 
         start = 0
-        end = max(0, size - 1)
+        end = size - 1
         status = 200
 
         range_header = request.headers.get("range")
 
         if range_header:
-            match = re.match(r"bytes=(\d*)-(\d*)", range_header)
+            match = re.fullmatch(
+                r"bytes=(\d*)-(\d*)",
+                range_header.strip(),
+            )
 
-            if not match:
+            if not match or (not match.group(1) and not match.group(2)):
                 raise HTTPException(416, "Invalid byte range")
 
             if match.group(1):
                 start = int(match.group(1))
 
             if match.group(2):
-                end = min(end, int(match.group(2)))
+                end = min(int(match.group(2)), size - 1)
+
+            if not match.group(1) and match.group(2):
+                suffix_length = int(match.group(2))
+                if suffix_length <= 0:
+                    raise HTTPException(416, "Invalid byte range")
+                start = max(0, size - suffix_length)
+                end = size - 1
+
+            if start > end or start >= size:
+                raise HTTPException(416, "Range not satisfiable")
 
             status = 206
-
-        if start > end or start >= size:
-            raise HTTPException(416, "Range not satisfiable")
 
         length = end - start + 1
 
@@ -787,6 +870,7 @@ async def stream_media(
             "Content-Length": str(length),
             "Content-Type": mime,
             "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
         }
 
         if status == 206:
