@@ -51,23 +51,8 @@ export const Footer = () => {
           </h4>
           <ul className="space-y-1.5 text-[11px] text-zinc-400">
             <li>
-              <a href="#/world/parmar" className="hover:text-amber-400 transition-colors">
-                • Parmar Academy (GK & Maths)
-              </a>
-            </li>
-            <li>
-              <a href="#/world/careerwill" className="hover:text-amber-400 transition-colors">
-                • Career Will (Abhinay & Piyush Sir)
-              </a>
-            </li>
-            <li>
-              <a href="#/world/other" className="hover:text-amber-400 transition-colors">
-                • Aditya Ranjan & Abhas Saini
-              </a>
-            </li>
-            <li>
-              <a href="#/world/banking" className="hover:text-amber-400 transition-colors">
-                • Banking & UPSC GS Foundation
+              <a href="#/" className="hover:text-amber-400 transition-colors">
+                • FOR EXAMPLE
               </a>
             </li>
           </ul>
@@ -78,10 +63,10 @@ export const Footer = () => {
             Study Resources
           </h4>
           <ul className="space-y-1.5 text-[11px] text-zinc-400">
-            <li>• Parmar 4.0 GK Master Flashcards</li>
-            <li>• Aditya Ranjan Brahmastra Formulas</li>
-            <li>• Abhinay Sir Ultra Calculation Sheet</li>
-            <li>• Jaideep Sir 1500 Root Words Digest</li>
+            <li>•</li>
+            <li>• </li>
+            <li>• </li>
+            <li>• </li>
           </ul>
         </div>
 
