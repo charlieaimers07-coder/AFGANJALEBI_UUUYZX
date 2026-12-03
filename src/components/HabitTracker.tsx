@@ -78,14 +78,14 @@ export const HabitTracker = ({
     1
   ).getDay();
 
-  const monthDays = Array.from(
-    { length: daysInMonth },
-    (_, i) => new Date(month.getFullYear(), month.getMonth(), i + 1)
+  const monthDays = useMemo(
+    () =>
+      Array.from(
+        { length: daysInMonth },
+        (_, i) => new Date(month.getFullYear(), month.getMonth(), i + 1)
+      ),
+    [month, daysInMonth]
   );
-
-  const isCurrentMonth =
-    month.getFullYear() === today.getFullYear() &&
-    month.getMonth() === today.getMonth();
 
   const completedToday = records[todayKey] || [];
 
@@ -93,8 +93,7 @@ export const HabitTracker = ({
     const possible = daysInMonth * HABITS.length;
 
     const completed = monthDays.reduce(
-      (sum, day) =>
-        sum + (records[dateKey(day)] || []).length,
+      (sum, day) => sum + (records[dateKey(day)] || []).length,
       0
     );
 
@@ -144,61 +143,72 @@ export const HabitTracker = ({
   };
 
   const changeMonth = (offset: number) => {
-    setMonth(
-      current =>
-        new Date(
-          current.getFullYear(),
-          current.getMonth() + offset,
-          1
-        )
+    setMonth(current =>
+      new Date(
+        current.getFullYear(),
+        current.getMonth() + offset,
+        1
+      )
     );
   };
 
-  return (
-    <section className="max-w-5xl mx-auto w-full rounded-2xl border border-orange-900/60 bg-[#1b0b05]/95 p-4 sm:p-6 text-left shadow-xl backdrop-blur-md">
+  const isCurrentMonth =
+    month.getFullYear() === today.getFullYear() &&
+    month.getMonth() === today.getMonth();
 
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+  const isFutureMonth =
+    month.getFullYear() > today.getFullYear() ||
+    (month.getFullYear() === today.getFullYear() &&
+      month.getMonth() > today.getMonth());
+
+  return (
+    <section className="max-w-4xl mx-auto w-full rounded-xl border border-orange-900/50 bg-[#1b0b05]/95 p-3 sm:p-4 text-left shadow-xl backdrop-blur-md">
+
+      {/* Compact Header */}
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+
         <div>
-          <div className="flex items-center gap-2 text-amber-400 font-mono text-[10px] tracking-[0.2em]">
-            <Target className="w-3.5 h-3.5" />
+          <div className="flex items-center gap-1.5 text-amber-400 font-mono text-[9px] tracking-[0.2em]">
+            <Target className="w-3 h-3" />
             DAILY DISCIPLINE
           </div>
 
-          <h2 className="font-cinzel text-xl sm:text-2xl font-bold text-white mt-1">
+          <h2 className="font-cinzel text-lg sm:text-xl font-bold text-white mt-0.5">
             Build your consistency
           </h2>
 
-          <p className="text-xs text-zinc-400 mt-1">
+          <p className="text-[10px] text-zinc-500 mt-0.5">
             Small steps, repeated every day.
           </p>
         </div>
 
-        <div className="rounded-xl border border-orange-900/60 bg-black/30 px-4 py-2 text-right">
-          <div className="text-2xl font-cinzel font-bold text-amber-400">
+        <div className="rounded-lg border border-orange-900/50 bg-black/25 px-3 py-1.5 text-right">
+          <div className="text-xl font-cinzel font-bold text-amber-400">
             {completedToday.length}/{HABITS.length}
           </div>
-          <div className="text-[10px] text-zinc-400 font-mono">
+          <div className="text-[9px] text-zinc-500 font-mono">
             TODAY'S HABITS
           </div>
         </div>
       </div>
 
-      <div className="grid lg:grid-cols-[0.9fr_1.1fr] gap-4">
+      <div className="grid lg:grid-cols-[0.9fr_1.1fr] gap-3">
 
         {/* Daily Habits */}
-        <div className="rounded-xl border border-orange-950 bg-black/25 p-4">
-          <div className="flex items-center justify-between mb-3">
-            <div className="font-mono text-xs text-zinc-300">
+        <div className="rounded-lg border border-orange-950/80 bg-black/20 p-3">
+
+          <div className="flex items-center justify-between mb-2">
+            <div className="font-mono text-[10px] text-zinc-300">
               TODAY · {today.toLocaleDateString('en-IN', {
                 day: '2-digit',
                 month: 'short',
               })}
             </div>
-            <Flame className="w-4 h-4 text-orange-400" />
+
+            <Flame className="w-3.5 h-3.5 text-orange-400" />
           </div>
 
-          <div className="space-y-2">
+          <div className="space-y-1.5">
             {HABITS.map(habit => {
               const checked = completedToday.includes(habit.id);
 
@@ -206,24 +216,26 @@ export const HabitTracker = ({
                 <button
                   key={habit.id}
                   onClick={() => toggleHabit(habit.id)}
-                  className={`w-full flex items-center gap-3 rounded-lg border px-3 py-3 text-left transition-colors ${
+                  className={`w-full flex items-center gap-2.5 rounded-md border px-2.5 py-2 text-left transition-all ${
                     checked
-                      ? 'border-amber-500/60 bg-orange-950/50 text-amber-200'
-                      : 'border-zinc-800 bg-zinc-950/50 text-zinc-300 hover:border-orange-700/70'
+                      ? 'border-amber-500/50 bg-orange-950/40 text-amber-200'
+                      : 'border-zinc-800/80 bg-zinc-950/30 text-zinc-300 hover:border-orange-700/70'
                   }`}
                 >
-                  <span className={`w-5 h-5 rounded-md border flex items-center justify-center ${
-                    checked
-                      ? 'border-amber-400 bg-amber-400 text-black'
-                      : 'border-zinc-600'
-                  }`}>
-                    {checked && <Check className="w-3.5 h-3.5" />}
+                  <span
+                    className={`w-4 h-4 rounded flex items-center justify-center border ${
+                      checked
+                        ? 'border-amber-400 bg-amber-400 text-black'
+                        : 'border-zinc-600'
+                    }`}
+                  >
+                    {checked && <Check className="w-3 h-3" />}
                   </span>
 
-                  <span className="text-sm">{habit.label}</span>
+                  <span className="text-xs">{habit.label}</span>
 
                   {checked && (
-                    <span className="ml-auto text-[9px] font-mono tracking-wider text-amber-400">
+                    <span className="ml-auto text-[8px] font-mono tracking-wider text-amber-400">
                       DONE
                     </span>
                   )}
@@ -232,47 +244,48 @@ export const HabitTracker = ({
             })}
           </div>
 
-          <p className="text-[10px] text-zinc-500 mt-3">
-            Progress is saved in this browser on this device.
+          <p className="text-[9px] text-zinc-600 mt-2">
+            Progress saved in this browser.
           </p>
         </div>
 
         {/* Monthly Overview */}
-        <div className="rounded-xl border border-orange-950 bg-black/25 p-4">
-          <div className="flex items-center justify-between gap-2 mb-3">
-            <div className="font-mono text-xs text-zinc-300">
+        <div className="rounded-lg border border-orange-950/80 bg-black/20 p-3">
+
+          <div className="flex items-center justify-between gap-1 mb-2">
+
+            <div className="font-mono text-[10px] text-zinc-300">
               MONTHLY OVERVIEW
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
+
               <button
                 onClick={() => changeMonth(-1)}
                 aria-label="Previous month"
-                className="p-1 rounded border border-zinc-800 text-zinc-400 hover:text-amber-300"
+                className="p-1 rounded text-zinc-400 hover:text-amber-300 hover:bg-orange-950/40"
               >
-                <ChevronLeft className="w-4 h-4" />
+                <ChevronLeft className="w-3.5 h-3.5" />
               </button>
 
-              <span className="min-w-28 text-center text-xs font-semibold text-amber-300">
+              <span className="min-w-24 text-center text-[10px] font-semibold text-amber-300">
                 {monthLabel(month)}
               </span>
 
               <button
                 onClick={() => changeMonth(1)}
-                disabled={
-                  month.getFullYear() > today.getFullYear() ||
-                  (month.getFullYear() === today.getFullYear() &&
-                    month.getMonth() >= today.getMonth())
-                }
+                disabled={isFutureMonth}
                 aria-label="Next month"
-                className="p-1 rounded border border-zinc-800 text-zinc-400 hover:text-amber-300 disabled:opacity-30"
+                className="p-1 rounded text-zinc-400 hover:text-amber-300 disabled:opacity-30"
               >
-                <ChevronRight className="w-4 h-4" />
+                <ChevronRight className="w-3.5 h-3.5" />
               </button>
+
             </div>
           </div>
 
-          <div className="grid grid-cols-7 gap-1 text-center mb-1">
+          {/* Weekdays */}
+          <div className="grid grid-cols-7 gap-0.5 text-center mb-1">
             {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map(
               (day, i) => (
                 <span
@@ -285,7 +298,9 @@ export const HabitTracker = ({
             )}
           </div>
 
-          <div className="grid grid-cols-7 gap-1">
+          {/* Calendar - no individual date background boxes */}
+          <div className="grid grid-cols-7 gap-y-1 gap-x-0.5">
+
             {Array.from(
               { length: firstWeekday },
               (_, i) => <span key={`blank-${i}`} />
@@ -294,74 +309,131 @@ export const HabitTracker = ({
             {monthDays.map(day => {
               const count = (records[dateKey(day)] || []).length;
               const todayCell = dateKey(day) === todayKey;
-
-              const intensity =
-                count === 0
-                  ? 'bg-zinc-900/80 border-zinc-800'
-                  : count === 1
-                  ? 'bg-orange-950 border-orange-900'
-                  : count <= 3
-                  ? 'bg-orange-800/80 border-orange-700'
-                  : 'bg-amber-400 border-amber-300 text-black';
+              const fullyCompleted = count === HABITS.length;
+              const partiallyCompleted = count > 0 && !fullyCompleted;
 
               return (
                 <div
                   key={dateKey(day)}
                   title={`${dateKey(day)} · ${count}/${HABITS.length} habits`}
-                  className={`aspect-square rounded-md border flex items-center justify-center text-[10px] ${intensity} ${
-                    todayCell ? 'ring-1 ring-amber-300' : ''
+                  className={`relative aspect-square min-h-7 flex items-center justify-center text-[10px] font-mono transition-all ${
+                    fullyCompleted
+                      ? 'text-orange-300'
+                      : partiallyCompleted
+                      ? 'text-amber-400'
+                      : 'text-zinc-500'
+                  } ${
+                    todayCell
+                      ? 'ring-1 ring-amber-400/70 rounded-full'
+                      : ''
                   }`}
                 >
-                  {day.getDate()}
+
+                  {fullyCompleted ? (
+                    <span className="relative flex items-center justify-center w-full h-full">
+                      <Flame
+                        className="absolute w-7 h-7 text-orange-500 fill-orange-500/30 animate-pulse drop-shadow-[0_0_7px_rgba(249,115,22,0.9)]"
+                        strokeWidth={1.5}
+                      />
+
+                      <span className="relative z-10 text-[9px] font-bold text-white drop-shadow-[0_0_4px_rgba(249,115,22,1)]">
+                        {day.getDate()}
+                      </span>
+                    </span>
+                  ) : (
+                    <span className={`relative ${
+                      partiallyCompleted
+                        ? 'font-bold'
+                        : ''
+                    }`}>
+                      {day.getDate()}
+
+                      {partiallyCompleted && (
+                        <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-orange-400" />
+                      )}
+                    </span>
+                  )}
+
                 </div>
               );
             })}
           </div>
 
-          <div className="grid grid-cols-3 gap-2 mt-4">
-            <div className="rounded-lg bg-zinc-950/70 p-2">
-              <div className="text-lg font-cinzel font-bold text-amber-400">
+          {/* Legend */}
+          <div className="flex items-center justify-center gap-3 mt-2 text-[8px] text-zinc-500">
+            <span className="flex items-center gap-1">
+              <span className="w-1.5 h-1.5 rounded-full bg-zinc-600" />
+              No activity
+            </span>
+
+            <span className="flex items-center gap-1">
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+              Partial
+            </span>
+
+            <span className="flex items-center gap-1">
+              <Flame className="w-3 h-3 text-orange-500" />
+              All complete
+            </span>
+          </div>
+
+          {/* Monthly Statistics */}
+          <div className="grid grid-cols-3 gap-1.5 mt-3">
+
+            <div className="rounded-md bg-zinc-950/50 p-1.5">
+              <div className="text-base font-cinzel font-bold text-amber-400">
                 {monthStats.consistency}%
               </div>
-              <div className="text-[9px] text-zinc-500">Consistency</div>
+              <div className="text-[8px] text-zinc-500">
+                Consistency
+              </div>
             </div>
 
-            <div className="rounded-lg bg-zinc-950/70 p-2">
-              <div className="text-lg font-cinzel font-bold text-amber-400">
+            <div className="rounded-md bg-zinc-950/50 p-1.5">
+              <div className="text-base font-cinzel font-bold text-amber-400">
                 {monthStats.activeDays}
               </div>
-              <div className="text-[9px] text-zinc-500">Active days</div>
+              <div className="text-[8px] text-zinc-500">
+                Active days
+              </div>
             </div>
 
-            <div className="rounded-lg bg-zinc-950/70 p-2">
-              <div className="text-lg font-cinzel font-bold text-amber-400">
+            <div className="rounded-md bg-zinc-950/50 p-1.5">
+              <div className="text-base font-cinzel font-bold text-amber-400">
                 {monthStats.completed}
               </div>
-              <div className="text-[9px] text-zinc-500">Habits done</div>
+              <div className="text-[8px] text-zinc-500">
+                Habits done
+              </div>
             </div>
+
           </div>
         </div>
       </div>
 
       {/* Consistency Graph */}
-      <div className="mt-4 rounded-xl border border-orange-950 bg-black/25 p-4">
-        <div className="flex items-center justify-between gap-2 mb-2">
-          <div className="flex items-center gap-2 text-xs font-mono text-zinc-300">
-            <Activity className="w-3.5 h-3.5 text-amber-400" />
+      <div className="mt-3 rounded-lg border border-orange-950/80 bg-black/20 p-3">
+
+        <div className="flex items-center justify-between gap-2 mb-1.5">
+
+          <div className="flex items-center gap-1.5 text-[10px] font-mono text-zinc-300">
+            <Activity className="w-3 h-3 text-amber-400" />
             CONSISTENCY ANALYSIS
           </div>
 
-          <span className="text-[10px] text-zinc-500">
-            Daily completion · {monthLabel(month)}
+          <span className="text-[9px] text-zinc-500">
+            {monthLabel(month)}
           </span>
+
         </div>
 
         <svg
           viewBox="0 0 300 100"
           role="img"
           aria-label="Daily habit completion graph"
-          className="w-full h-24 overflow-visible"
+          className="w-full h-20 overflow-visible"
         >
+
           {[20, 51, 82].map(y => (
             <line
               key={y}
@@ -399,14 +471,17 @@ export const HabitTracker = ({
               fill="#fdba74"
             />
           ))}
+
         </svg>
 
-        <div className="flex justify-between text-[9px] text-zinc-600 font-mono">
+        <div className="flex justify-between text-[8px] text-zinc-600 font-mono">
           <span>1</span>
           <span>DAY OF MONTH</span>
           <span>{daysInMonth}</span>
         </div>
+
       </div>
+
     </section>
   );
 };
