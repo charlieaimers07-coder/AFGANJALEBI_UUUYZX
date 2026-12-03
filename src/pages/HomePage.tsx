@@ -14,6 +14,8 @@ interface HomePageProps {
   searchQuery: string;
   bookmarkedIds: string[];
   onToggleBookmark: (id: string) => void;
+  userId?: string;
+  onExploreFolders: (visible: boolean) => void;
 }
 
 export const HomePage = ({
@@ -22,6 +24,8 @@ export const HomePage = ({
   searchQuery,
   bookmarkedIds,
   onToggleBookmark,
+  userId,
+  onExploreFolders,
 }: HomePageProps) => {
   const [showWorlds, setShowWorlds] = useState(false);
 
@@ -51,6 +55,21 @@ export const HomePage = ({
         return courseMatches || lectureMatches || pdfMatches;
       })
     : [];
+
+  const handleExplore = () => {
+    const next = !showWorlds;
+
+    setShowWorlds(next);
+    onExploreFolders(next);
+
+    if (next) {
+      setTimeout(() => {
+        document
+          .getElementById('worlds')
+          ?.scrollIntoView({ behavior: 'smooth' });
+      }, 100);
+    }
+  };
 
   if (q) {
     return (
@@ -85,19 +104,8 @@ export const HomePage = ({
     <div className="page-in space-y-10 pt-6">
       <Hero
         totalCourses={courses.length}
-        onScrollToFolders={() => {
-          const next = !showWorlds;
-
-          setShowWorlds(next);
-
-          if (next) {
-            setTimeout(() => {
-              document
-                .getElementById('worlds')
-                ?.scrollIntoView({ behavior: 'smooth' });
-            }, 60);
-          }
-        }}
+        userId={userId}
+        onScrollToFolders={handleExplore}
       />
 
       {showWorlds && (
@@ -105,10 +113,22 @@ export const HomePage = ({
           id="worlds"
           className="page-in space-y-4 scroll-mt-24"
         >
-          <h2 className="font-cinzel text-2xl sm:text-3xl font-black text-white tracking-wider">
-            CHOOSE YOUR{' '}
-            <span className="sunset-text">WORLD</span>
-          </h2>
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="font-cinzel text-2xl sm:text-3xl font-black text-white tracking-wider">
+              CHOOSE YOUR{' '}
+              <span className="sunset-text">WORLD</span>
+            </h2>
+
+            <button
+              onClick={() => {
+                setShowWorlds(false);
+                onExploreFolders(false);
+              }}
+              className="text-xs font-mono text-zinc-400 hover:text-amber-400 transition-colors"
+            >
+              CLOSE FOLDERS
+            </button>
+          </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
             {worlds.map((world) => {
