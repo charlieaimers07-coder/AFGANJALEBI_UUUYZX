@@ -21,7 +21,7 @@
   padding: 24px;
   border-radius: 22px;
   color: #f4f4f5;
-  background: var(--leo-surface, #14161c);
+  background: linear-gradient(160deg, #1b1d26, #101218);
   border: 1px solid rgba(251, 191, 36, 0.28);
   box-shadow:
     0 24px 70px rgba(0, 0, 0, 0.6),
