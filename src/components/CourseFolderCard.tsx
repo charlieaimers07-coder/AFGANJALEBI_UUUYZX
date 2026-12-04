@@ -21,16 +21,16 @@ export const CourseFolderCard = ({
         playOpenSound();
         onOpen(folder);
       }}
-      className="group relative flex flex-col justify-between rounded-2xl border border-orange-950/80 bg-[#1f0d06]/90 p-5 backdrop-blur-md transition-all duration-300 hover:-translate-y-1.5 hover:border-orange-500/70 hover:shadow-[0_0_30px_rgba(249, 115, 22,0.22)] cursor-pointer overflow-hidden"
+      className="group relative flex flex-col justify-between rounded-2xl border border-orange-950/80 bg-[var(--leo-surface)]/90 p-5 backdrop-blur-md transition-all duration-300 hover:-translate-y-1.5 hover:border-orange-500/70 hover:shadow-[0_0_30px_color-mix(in_srgb,_var(--leo-accent)_22%,_transparent)] cursor-pointer overflow-hidden"
     >
       {folder.imageUrl && (
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 bg-cover bg-center opacity-[0.58] transition-opacity duration-300 group-hover:opacity-[0.36]"
-          style={{ backgroundImage: `linear-gradient(90deg, rgba(25,9,3,.56), rgba(25,9,3,.40)), url("${folder.imageUrl.replace(/"/g, '%22')}")` }}
+          style={{ backgroundImage: `linear-gradient(90deg, color-mix(in srgb, var(--leo-bg) 56%, transparent), color-mix(in srgb, var(--leo-bg) 40%, transparent)), url("${folder.imageUrl.replace(/"/g, '%22')}")` }}
         />
       )}
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#1f0d06]/20 via-transparent to-[#1f0d06]/55" />
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[var(--leo-surface)]/20 via-transparent to-[var(--leo-surface)]/55" />
 
       {/* Top ambient glow bar */}
       <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-orange-500/40 to-transparent group-hover:via-amber-400 group-hover:h-[3px] transition-all" />
@@ -39,7 +39,7 @@ export const CourseFolderCard = ({
         {/* Header row: Code pill & Faculty category + Bookmark */}
         <div className="flex items-start justify-between gap-2 mb-3">
           <div className="flex items-center gap-2">
-            <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded-md border border-orange-500/40 bg-orange-950/60 text-amber-300 shadow-[0_0_8px_rgba(249, 115, 22,0.2)]">
+            <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded-md border border-orange-500/40 bg-orange-950/60 text-amber-300 shadow-[0_0_8px_color-mix(in_srgb,_var(--leo-accent)_20%,_transparent)]">
               {folder.code}
             </span>
             {folder.badge && (

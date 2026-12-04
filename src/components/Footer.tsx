@@ -3,7 +3,7 @@ import { playClickSound } from '../utils/audioFeedback';
 
 export const Footer = () => {
   return (
-    <footer className="mt-20 border-t border-orange-950/80 bg-[#150703] text-zinc-400 font-mono text-xs">
+    <footer className="mt-20 border-t border-orange-950/80 bg-[var(--leo-deep)] text-zinc-400 font-mono text-xs">
       {/* Top Banner */}
       <div className="border-b border-zinc-900 py-8 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6">
         <div className="flex items-center gap-3">

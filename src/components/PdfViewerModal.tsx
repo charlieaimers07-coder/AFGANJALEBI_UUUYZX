@@ -153,11 +153,11 @@ export const PdfViewerModal = ({ note, folder, onClose }: PdfViewerModalProps) =
       }`}
     >
       <section
-        className={`relative flex min-h-0 w-full flex-col overflow-hidden border border-orange-500/40 bg-[#1f0d06] shadow-2xl ${
+        className={`relative flex min-h-0 w-full flex-col overflow-hidden border border-orange-500/40 bg-[var(--leo-surface)] shadow-2xl ${
           isFullscreen ? 'h-[100dvh] max-h-none rounded-none' : 'h-[94dvh] max-h-[94dvh] max-w-6xl rounded-2xl'
         }`}
       >
-        <header className="z-10 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-orange-950 bg-[#150703] px-4 py-3 sm:px-5">
+        <header className="z-10 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-orange-950 bg-[var(--leo-deep)] px-4 py-3 sm:px-5">
           <div className="flex min-w-0 items-center gap-3">
             <div className="shrink-0 rounded-lg border border-orange-500/40 bg-orange-950 p-2 text-amber-400">
               {isHtml ? <Code className="h-4 w-4" /> : <FileText className="h-4 w-4" />}
@@ -242,7 +242,7 @@ export const PdfViewerModal = ({ note, folder, onClose }: PdfViewerModalProps) =
           )}
         </main>
 
-        <footer className="z-10 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-orange-950 bg-[#150703] px-5 py-3 font-mono text-xs text-zinc-400">
+        <footer className="z-10 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-orange-950 bg-[var(--leo-deep)] px-5 py-3 font-mono text-xs text-zinc-400">
           <span>
             {isHtml
               ? `HTML Document • File Size: ${note.fileSize || 'Unknown'}`

@@ -448,7 +448,7 @@ export default function App() {
     (user && catalogue === null)
   ) {
     return (
-      <div className="flex min-h-screen items-center justify-center gap-3 bg-[#1a0a05] text-amber-300">
+      <div className="flex min-h-screen items-center justify-center gap-3 bg-[var(--leo-bg)] text-amber-300">
         <Loader2 className="animate-spin" size={30} />
         <span className="font-mono text-xs tracking-wider">
           LOADING YOUR LEO PROFILE…
@@ -460,8 +460,8 @@ export default function App() {
   // Profile error
   if (user && profileError) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#1a0a05] px-5 text-orange-50">
-        <section className="w-full max-w-xl space-y-5 rounded-2xl border border-orange-900 bg-[#230d05] p-7 shadow-2xl">
+      <main className="flex min-h-screen items-center justify-center bg-[var(--leo-bg)] px-5 text-orange-50">
+        <section className="w-full max-w-xl space-y-5 rounded-2xl border border-orange-900 bg-[var(--leo-panel-alt)] p-7 shadow-2xl">
           <h1 className="font-cinzel text-xl font-bold text-amber-300">
             ACCOUNT SETUP ISSUE
           </h1>
@@ -573,7 +573,7 @@ export default function App() {
             folder &&
             !hasBatchAccess && (
               <div className="page-in mx-auto max-w-2xl py-20 text-center">
-                <div className="rounded-2xl border border-amber-500/30 bg-[#1f0d06]/90 p-8 shadow-2xl">
+                <div className="rounded-2xl border border-amber-500/30 bg-[var(--leo-surface)]/90 p-8 shadow-2xl">
                   <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full border border-amber-500/30 bg-amber-500/10 text-amber-300">
                     <ShieldCheck className="h-7 w-7" />
                   </div>

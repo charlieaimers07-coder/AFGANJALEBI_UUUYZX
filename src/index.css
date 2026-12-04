@@ -1,15 +1,19 @@
 @import "tailwindcss";
+@import "./themes/sunset.css";
+@import "./themes/ocean.css";
+@import "./themes/emerald.css";
+@import "./themes/royal.css";
 
 @layer base {
   body {
-    background-color: #1a0a05;
+    background-color: var(--leo-bg);
     background-image:
-      radial-gradient(ellipse 90% 60% at 50% -10%, rgba(255, 190, 40, 0.38) 0%, transparent 65%),
-      radial-gradient(ellipse 70% 50% at 100% 25%, rgba(232, 80, 26, 0.28) 0%, transparent 70%),
-      radial-gradient(ellipse 70% 50% at 0% 60%, rgba(249, 115, 22, 0.20) 0%, transparent 70%),
-      linear-gradient(180deg, #3a1406 0%, #1f0b04 45%, #120502 100%);
+      radial-gradient(ellipse 90% 60% at 50% -10%, color-mix(in srgb, var(--leo-glow-top) 38%, transparent) 0%, transparent 65%),
+      radial-gradient(ellipse 70% 50% at 100% 25%, color-mix(in srgb, var(--leo-glow-side) 28%, transparent) 0%, transparent 70%),
+      radial-gradient(ellipse 70% 50% at 0% 60%, color-mix(in srgb, var(--leo-accent) 20%, transparent) 0%, transparent 70%),
+      linear-gradient(180deg, var(--leo-bg-top) 0%, var(--leo-bg-mid) 45%, var(--leo-bg-end) 100%);
     background-attachment: fixed;
-    color: #fde9d3;
+    color: var(--leo-text);
     font-family: 'Plus Jakarta Sans', sans-serif;
     overflow-x: hidden;
   }
@@ -25,32 +29,32 @@
 
 /* Custom Emerald Glow */
 .glow-emerald {
-  box-shadow: 0 0 25px -5px rgba(249, 115, 22, 0.25), 0 0 10px -5px rgba(249, 115, 22, 0.4);
+  box-shadow: 0 0 25px -5px color-mix(in srgb, var(--leo-accent) 25%, transparent), 0 0 10px -5px color-mix(in srgb, var(--leo-accent) 40%, transparent);
 }
 
 .glow-emerald-strong {
-  box-shadow: 0 0 35px 2px rgba(249, 115, 22, 0.4), 0 0 15px 0px rgba(251, 191, 36, 0.6);
+  box-shadow: 0 0 35px 2px color-mix(in srgb, var(--leo-accent) 40%, transparent), 0 0 15px 0px color-mix(in srgb, var(--leo-accent-2) 60%, transparent);
 }
 
 .glow-border {
-  border-color: rgba(249, 115, 22, 0.35);
-  box-shadow: inset 0 0 15px rgba(249, 115, 22, 0.1);
+  border-color: color-mix(in srgb, var(--leo-accent) 35%, transparent);
+  box-shadow: inset 0 0 15px color-mix(in srgb, var(--leo-accent) 10%, transparent);
 }
 
 .glow-amber {
-  box-shadow: 0 0 25px -5px rgba(245, 158, 11, 0.25);
+  box-shadow: 0 0 25px -5px color-mix(in srgb, var(--leo-accent-2) 25%, transparent);
 }
 
 /* Background grid pattern */
 .bg-grid-cyber {
   background-size: 32px 32px;
   background-image: 
-    linear-gradient(to right, rgba(249, 115, 22, 0.05) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(249, 115, 22, 0.05) 1px, transparent 1px);
+    linear-gradient(to right, color-mix(in srgb, var(--leo-accent) 5%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--leo-accent) 5%, transparent) 1px, transparent 1px);
 }
 
 .bg-radial-gradient {
-  background: radial-gradient(circle at 50% 15%, rgba(249, 115, 22, 0.15) 0%, rgba(6, 9, 8, 0) 70%);
+  background: radial-gradient(circle at 50% 15%, color-mix(in srgb, var(--leo-accent) 15%, transparent) 0%, rgba(6, 9, 8, 0) 70%);
 }
 
 /* Custom scrollbars */
@@ -60,16 +64,16 @@
 }
 
 ::-webkit-scrollbar-track {
-  background: #1f0d06;
+  background: var(--leo-surface);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #f9731644;
+  background: color-mix(in srgb, var(--leo-accent) 27%, transparent);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #f9731688;
+  background: color-mix(in srgb, var(--leo-accent) 53%, transparent);
 }
 
 @keyframes pulseGlow {
@@ -88,16 +92,16 @@
 
 /* Sunset effects */
 .sunset-text {
-  background: linear-gradient(180deg, #fff3b0 0%, #ffb52e 45%, #f2641a 100%);
+  background: linear-gradient(180deg, var(--leo-title-1) 0%, var(--leo-title-2) 45%, var(--leo-title-3) 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 0 22px rgba(255, 140, 30, 0.45));
+  filter: drop-shadow(0 0 22px color-mix(in srgb, var(--leo-ember-2) 45%, transparent));
 }
 
 .hero-photo {
   background-image:
-    linear-gradient(180deg, rgba(26, 10, 5, 0.25) 0%, rgba(26, 10, 5, 0.65) 70%, #1a0a05 100%),
+    linear-gradient(180deg, color-mix(in srgb, var(--leo-bg) 25%, transparent) 0%, color-mix(in srgb, var(--leo-bg) 65%, transparent) 70%, var(--leo-bg) 100%),
     url('/lion-bg.jpg');
   background-size: cover;
   background-position: center 30%;
@@ -115,7 +119,7 @@
   width: 6px;
   height: 6px;
   border-radius: 9999px;
-  background: radial-gradient(circle, #ffd27a 0%, #ff8a1f 60%, transparent 100%);
+  background: radial-gradient(circle, var(--leo-ember-1) 0%, var(--leo-ember-2) 60%, transparent 100%);
   pointer-events: none;
   z-index: 1;
   animation: floatEmber linear infinite;
