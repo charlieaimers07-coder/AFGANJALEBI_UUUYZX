@@ -192,7 +192,7 @@ export default function App() {
             .order('name'),
 
           supabase
-            .from('batches')
+            .from('leo_batch_catalogue')
             .select(
               'id,folder_id,code,title,faculty,category,category_name,description,tag,badge,accent_color,image_url,total_lectures,total_notes,rating,students_enrolled,telegram_group,is_active'
             )
@@ -611,10 +611,11 @@ export default function App() {
                   </h2>
 
                   <p className="mx-auto mt-3 max-w-md text-sm leading-6 text-zinc-300">
-                    This batch is visible in the catalogue,
-                    but its lectures and PDF materials are
-                    locked. Contact the LEO administrator
-                    to request access.
+                    This batch is available in the course
+                    catalogue. Lectures and PDF materials
+                    are currently locked and will become
+                    available when an administrator enables
+                    your batch access.
                   </p>
 
                   <div className="mt-6 inline-flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-950/40 px-4 py-2 text-xs font-mono text-amber-300">
