@@ -8,6 +8,7 @@ import {
   LogOut,
   ShieldCheck,
   X,
+  Send,
 } from 'lucide-react';
 
 import { useAuth } from '../context/AuthContext';
@@ -152,6 +153,20 @@ export const Navbar = ({
             </button>
           )}
 
+                    {/* Contact Admin */}
+          <a
+            href="https://t.me/YOUR_USERNAME"
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => playClickSound()}
+            className="flex items-center gap-1.5 p-2 sm:px-3 rounded-lg border border-orange-900/40 bg-zinc-950/80 text-zinc-400 hover:text-amber-300 hover:border-orange-600/50 transition-colors font-mono text-xs"
+            title="Contact Admin"
+            aria-label="Contact Admin"
+          >
+            <Send className="w-4 h-4" />
+            <span className="hidden sm:inline">Contact Admin</span>
+          </a>
+          
           {/* Sign Out */}
           <button
             onClick={() => {
