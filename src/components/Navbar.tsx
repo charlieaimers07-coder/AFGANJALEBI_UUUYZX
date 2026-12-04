@@ -11,6 +11,7 @@ import {
   Headset,
   Send,
   ExternalLink,
+  PackageCheck,
 } from 'lucide-react';
 
 import { useAuth } from '../context/AuthContext';
@@ -36,6 +37,8 @@ interface NavbarProps {
   onToggleMute: () => void;
   showSearch: boolean;
   onCloseSearch: () => void;
+  purchasedBatchesCount: number;
+  onOpenPurchasedBatches: () => void;
 }
 
 export const Navbar = ({
@@ -47,6 +50,8 @@ export const Navbar = ({
   onToggleMute,
   showSearch,
   onCloseSearch,
+  purchasedBatchesCount,
+  onOpenPurchasedBatches,
 }: NavbarProps) => {
   const { time } = useLiveClock();
   const { signOut, profile } = useAuth();
@@ -154,6 +159,27 @@ export const Navbar = ({
           </div>
 
           <ThemeSwitcher />
+
+          {/* Purchased batches */}
+          {profile?.role !== 'admin' && (
+            <button
+              onClick={() => {
+                playClickSound();
+                onOpenPurchasedBatches();
+              }}
+              className="relative flex items-center gap-1.5 rounded-lg border border-orange-900/40 bg-zinc-950/80 p-2 text-zinc-300 transition-colors hover:border-orange-600/50 hover:text-amber-300 sm:px-3"
+              title="My Purchased Batches"
+              aria-label="My Purchased Batches"
+            >
+              <PackageCheck className="h-4 w-4" />
+              <span className="hidden xl:inline font-mono text-xs">My Batches</span>
+              {purchasedBatchesCount > 0 && (
+                <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-orange-500 px-1 font-mono text-[10px] font-bold text-black">
+                  {purchasedBatchesCount}
+                </span>
+              )}
+            </button>
+          )}
 
           {/* Bookmarks */}
           <button
