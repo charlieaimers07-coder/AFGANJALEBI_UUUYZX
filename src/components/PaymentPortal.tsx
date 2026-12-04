@@ -66,7 +66,7 @@ export function PaymentPortal({ folder, userId, onClose }: { folder: CourseFolde
           <div className="grid gap-3 sm:grid-cols-2">{plans.map(plan => <button type="button" key={plan.id} onClick={() => setSelected(plan.id)} className={`rounded-xl border p-4 text-left transition ${selected === plan.id ? 'border-[var(--leo-accent)] bg-[var(--leo-accent)]/10' : 'border-[var(--leo-accent)]/25 bg-[var(--leo-surface)] hover:border-[var(--leo-accent)]/50'}`}>
             <div className="flex items-start justify-between gap-2"><span className="font-semibold text-[var(--leo-text)]">{plan.name}</span><span className="font-mono text-lg font-bold text-[var(--leo-accent)]">₹{Number(plan.price).toLocaleString('en-IN')}</span></div>
             <p className="mt-1 text-xs text-[var(--leo-accent-soft)]">{plan.description}</p>
-            <p className="mt-3 flex items-center gap-1 text-xs text-[var(--leo-text)]"><Clock size={13}/> {plan.validity_days} days access</p>
+            <p className="mt-3 flex items-center gap-1 text-xs text-[var(--leo-text)]"><Clock size={13}/> {Number(plan.validity_days) === 0 ? 'Lifetime access' : `${plan.validity_days} days access`}</p>
             <p className="mt-1 text-[11px] text-[var(--leo-accent-soft)]">Includes: {plan.batch_ids.length} batch{plan.batch_ids.length === 1 ? '' : 'es'}</p>
             {selected === plan.id && <p className="mt-2 text-xs font-bold text-[var(--leo-accent)]">✓ Selected</p>}
           </button>)}</div>}
