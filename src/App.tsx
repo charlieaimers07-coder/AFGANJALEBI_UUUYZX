@@ -18,6 +18,7 @@ import { AuthPage } from './pages/AuthPage';
 import { Loader2, ShieldCheck } from 'lucide-react';
 import { AdminPage } from './pages/AdminPage';
 import { supabase } from './lib/supabase';
+import WelcomePopup from './components/WelcomePopup';
 
 const AUTO_REFRESH_INTERVAL = 2 * 60 * 1000;
 
@@ -42,6 +43,29 @@ export default function App() {
   } = useAuth();
 
   const path = useHashRoute();
+
+    // Welcome popup (login ke baad ek baar dikhega)
+  const [showWelcome, setShowWelcome] = useState(false);
+
+  useEffect(() => {
+    if (loading) return; // auth abhi load ho raha hai, kuch mat karo
+
+    if (!user) {
+      // logout ho gaya, agle login par popup phir dikhega
+      sessionStorage.removeItem('leo_welcome_seen');
+      setShowWelcome(false);
+      return;
+    }
+
+    if (!recoveryMode && !sessionStorage.getItem('leo_welcome_seen')) {
+      setShowWelcome(true);
+    }
+  }, [loading, user?.id, recoveryMode]);
+
+  const closeWelcome = () => {
+    sessionStorage.setItem('leo_welcome_seen', '1');
+    setShowWelcome(false);
+  };
 
   const [searchQuery, setSearchQuery] = useState('');
   const [showFolderSearch, setShowFolderSearch] = useState(false);
@@ -752,6 +776,9 @@ export default function App() {
         }}
         onRemoveBookmark={toggleBookmark}
       />
+
+      {/* Welcome popup */}
+      {showWelcome && <WelcomePopup onClose={closeWelcome} />}
     </div>
   );
 }
