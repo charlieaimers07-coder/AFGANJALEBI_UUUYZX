@@ -21,10 +21,10 @@ export const BookmarksDrawer = ({
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="w-full max-w-md h-full bg-[#1f0d06] border-l border-orange-950 flex flex-col shadow-2xl">
+      <div className="w-full max-w-md h-full bg-[var(--leo-surface)] border-l border-orange-950 flex flex-col shadow-2xl">
         
         {/* Header */}
-        <div className="p-4 border-b border-orange-950 bg-[#150703] flex items-center justify-between">
+        <div className="p-4 border-b border-orange-950 bg-[var(--leo-deep)] flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Bookmark className="w-4 h-4 text-amber-400 fill-amber-400" />
             <h3 className="font-cinzel text-base font-bold text-white">

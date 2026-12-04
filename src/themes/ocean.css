@@ -1,0 +1,50 @@
+/* Ocean theme */
+:root[data-theme='ocean'] {
+  --leo-bg: #04101a;
+  --leo-bg-top: #062a42;
+  --leo-bg-mid: #041725;
+  --leo-bg-end: #020a12;
+  --leo-surface: #07182a;
+  --leo-surface-alt: #061522;
+  --leo-panel: #08192b;
+  --leo-panel-alt: #0a1d30;
+  --leo-deep: #030d17;
+  --leo-input: #040f1a;
+  --leo-overlay: #051320;
+  --leo-on-accent: #021320;
+  --leo-text: #dbeffd;
+  --leo-accent: #0ea5e9;
+  --leo-accent-2: #22d3ee;
+  --leo-accent-soft: #7dd3fc;
+  --leo-glow-top: #22d3ee;
+  --leo-glow-side: #0369a1;
+  --leo-title-1: #e0fbff;
+  --leo-title-2: #38bdf8;
+  --leo-title-3: #2563eb;
+  --leo-ember-1: #a5f3fc;
+  --leo-ember-2: #0ea5e9;
+
+  --color-orange-50: #f0f9ff;
+  --color-orange-100: #e0f2fe;
+  --color-orange-200: #bae6fd;
+  --color-orange-300: #7dd3fc;
+  --color-orange-400: #38bdf8;
+  --color-orange-500: #0ea5e9;
+  --color-orange-600: #0284c7;
+  --color-orange-700: #0369a1;
+  --color-orange-800: #075985;
+  --color-orange-900: #0c4a6e;
+  --color-orange-950: #082f49;
+
+  --color-amber-50: #ecfeff;
+  --color-amber-100: #cffafe;
+  --color-amber-200: #a5f3fc;
+  --color-amber-300: #67e8f9;
+  --color-amber-400: #22d3ee;
+  --color-amber-500: #06b6d4;
+  --color-amber-600: #0891b2;
+  --color-amber-700: #0e7490;
+  --color-amber-800: #155e75;
+  --color-amber-900: #164e63;
+  --color-amber-950: #083344;
+}

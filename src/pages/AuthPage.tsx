@@ -106,18 +106,18 @@ export function AuthPage() {
   const title = screen === 'signup' ? 'CREATE ACCOUNT' : screen === 'verify' ? 'VERIFY EMAIL' : screen === 'forgot' ? 'RESET PASSWORD' : screen === 'reset' ? 'NEW PASSWORD' : 'WELCOME BACK';
   const subtitle = screen === 'signup' ? 'Create your student account to continue' : screen === 'verify' ? `Enter the 6-digit code sent to ${email}` : screen === 'forgot' ? 'We will send you a password reset email' : screen === 'reset' ? 'Choose a new password for your account' : 'Log in to access your learning dashboard';
 
-  const inputClass = 'w-full rounded-xl border border-orange-900/70 bg-[#170803]/80 px-4 py-3 text-sm text-orange-50 placeholder:text-orange-100/35 outline-none transition focus:border-amber-400 focus:ring-2 focus:ring-amber-400/15';
+  const inputClass = 'w-full rounded-xl border border-orange-900/70 bg-[var(--leo-input)]/80 px-4 py-3 text-sm text-orange-50 placeholder:text-orange-100/35 outline-none transition focus:border-amber-400 focus:ring-2 focus:ring-amber-400/15';
   const labelClass = 'mb-2 block text-[11px] font-mono font-semibold tracking-widest text-orange-100/70';
-  const primaryClass = 'flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 px-5 py-3.5 text-sm font-bold tracking-wide text-[#210b02] shadow-lg shadow-orange-950/30 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60';
+  const primaryClass = 'flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 px-5 py-3.5 text-sm font-bold tracking-wide text-[var(--leo-on-accent)] shadow-lg shadow-orange-950/30 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60';
 
   return (
     <main className="relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-10">
       <div className="pointer-events-none absolute inset-0 bg-grid-cyber opacity-40" />
       <div className="pointer-events-none absolute left-1/2 top-0 h-80 w-80 -translate-x-1/2 rounded-full bg-orange-500/10 blur-3xl" />
-      <section className="page-in relative z-10 grid w-full max-w-5xl overflow-hidden rounded-3xl border border-orange-900/70 bg-[#1b0904]/90 shadow-2xl shadow-black/50 backdrop-blur-xl md:grid-cols-2">
+      <section className="page-in relative z-10 grid w-full max-w-5xl overflow-hidden rounded-3xl border border-orange-900/70 bg-[var(--leo-surface-alt)]/90 shadow-2xl shadow-black/50 backdrop-blur-xl md:grid-cols-2">
         <div className="relative hidden min-h-[620px] flex-col justify-between overflow-hidden p-10 md:flex">
           <div className="absolute inset-0 hero-photo opacity-80" />
-          <div className="absolute inset-0 bg-gradient-to-br from-[#1a0803]/30 via-[#1a0803]/35 to-[#1a0803]/95" />
+          <div className="absolute inset-0 bg-gradient-to-br from-[var(--leo-overlay)]/30 via-[var(--leo-overlay)]/35 to-[var(--leo-overlay)]/95" />
           <div className="relative z-10 flex items-center gap-3">
             <img src="/logo.jpg" alt="LEO logo" className="h-12 w-12 rounded-xl border border-amber-400/30 object-cover" />
             <div><p className="font-cinzel text-lg font-black tracking-wider text-white">LEO</p><p className="font-mono text-[9px] tracking-[.25em] text-amber-300/80">LEARN • GROW • ACHIEVE</p></div>

@@ -158,7 +158,7 @@ export const HomePage = ({
                     playOpenSound();
                     navigate(`/world/${world.id}`);
                   }}
-                  className="group text-left relative rounded-2xl border border-orange-900/70 bg-[#1f0d06]/80 p-6 backdrop-blur-md transition-all duration-300 hover:-translate-y-1.5 hover:border-orange-500/80 hover:shadow-[0_0_35px_rgba(249,115,22,0.35)] cursor-pointer overflow-hidden"
+                  className="group text-left relative rounded-2xl border border-orange-900/70 bg-[var(--leo-surface)]/80 p-6 backdrop-blur-md transition-all duration-300 hover:-translate-y-1.5 hover:border-orange-500/80 hover:shadow-[0_0_35px_color-mix(in_srgb,_var(--leo-accent)_35%,_transparent)] cursor-pointer overflow-hidden"
                 >
                   <div className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-transparent via-amber-400/70 to-transparent" />
 

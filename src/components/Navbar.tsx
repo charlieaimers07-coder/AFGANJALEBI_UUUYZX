@@ -13,6 +13,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useLiveClock } from '../hooks/useLiveClock';
 import { playClickSound } from '../utils/audioFeedback';
+import { ThemeSwitcher } from './ThemeSwitcher';
 
 interface NavbarProps {
   searchQuery: string;
@@ -39,7 +40,7 @@ export const Navbar = ({
   const { signOut, profile } = useAuth();
 
   return (
-    <header className="sticky top-0 z-40 w-full border-b border-orange-950/60 bg-[#1a0a05]/90 backdrop-blur-xl">
+    <header className="sticky top-0 z-40 w-full border-b border-orange-950/60 bg-[var(--leo-bg)]/90 backdrop-blur-xl">
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 min-h-[72px] flex items-center justify-between gap-4">
 
@@ -49,7 +50,7 @@ export const Navbar = ({
             <img
               src="/logo.jpg"
               alt="LEO logo"
-              className="w-11 h-11 rounded-lg border border-orange-500/60 object-cover group-hover:shadow-[0_0_18px_rgba(249,115,22,0.6)] transition-all"
+              className="w-11 h-11 rounded-lg border border-orange-500/60 object-cover group-hover:shadow-[0_0_18px_color-mix(in_srgb,_var(--leo-accent)_60%,_transparent)] transition-all"
             />
 
             <div className="flex flex-col">
@@ -117,6 +118,8 @@ export const Navbar = ({
             </span>
           </div>
 
+          <ThemeSwitcher />
+
           {/* Bookmarks */}
           <button
             onClick={() => {
@@ -170,7 +173,7 @@ export const Navbar = ({
             className={`p-2 rounded-lg border transition-colors ${
               isMuted
                 ? 'border-zinc-800 bg-zinc-900/60 text-zinc-400 hover:text-zinc-300'
-                : 'border-orange-900/40 bg-orange-950/40 text-amber-400 hover:text-amber-300 shadow-[0_0_10px_rgba(249,115,22,0.2)]'
+                : 'border-orange-900/40 bg-orange-950/40 text-amber-400 hover:text-amber-300 shadow-[0_0_10px_color-mix(in_srgb,_var(--leo-accent)_20%,_transparent)]'
             }`}
             title={
               isMuted

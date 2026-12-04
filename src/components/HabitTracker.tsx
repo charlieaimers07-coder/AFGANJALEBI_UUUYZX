@@ -195,7 +195,7 @@ export const HabitTracker = ({
       month.getMonth() > today.getMonth());
 
   return (
-    <section className="max-w-4xl mx-auto w-full rounded-xl border border-orange-900/45 bg-[#1b0b05]/65 p-3 sm:p-4 text-left shadow-xl backdrop-blur-sm">
+    <section className="max-w-4xl mx-auto w-full rounded-xl border border-orange-900/45 bg-[var(--leo-surface-alt)]/65 p-3 sm:p-4 text-left shadow-xl backdrop-blur-sm">
 
       {/* Compact Header */}
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
@@ -399,11 +399,11 @@ export const HabitTracker = ({
                   {fullyCompleted ? (
                     <span className="relative flex items-center justify-center w-full h-full">
                       <Flame
-                        className="absolute w-7 h-7 text-orange-500 fill-orange-500/30 animate-pulse drop-shadow-[0_0_7px_rgba(249,115,22,0.9)]"
+                        className="absolute w-7 h-7 text-orange-500 fill-orange-500/30 animate-pulse drop-shadow-[0_0_7px_color-mix(in_srgb,_var(--leo-accent)_90%,_transparent)]"
                         strokeWidth={1.5}
                       />
 
-                      <span className="relative z-10 text-[9px] font-bold text-white drop-shadow-[0_0_4px_rgba(249,115,22,1)]">
+                      <span className="relative z-10 text-[9px] font-bold text-white drop-shadow-[0_0_4px_color-mix(in_srgb,_var(--leo-accent)_100%,_transparent)]">
                         {day.getDate()}
                       </span>
                     </span>
@@ -516,14 +516,14 @@ export const HabitTracker = ({
 
           <path
             d={`${graphPath} L ${graphPoints[graphPoints.length - 1]?.x || 12} 82 L 12 82 Z`}
-            fill="#f97316"
+            fill="var(--leo-accent)"
             fillOpacity="0.12"
           />
 
           <path
             d={graphPath}
             fill="none"
-            stroke="#fbbf24"
+            stroke="var(--leo-accent-2)"
             strokeWidth="2.5"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -535,7 +535,7 @@ export const HabitTracker = ({
               cx={point.x}
               cy={point.y}
               r="1.8"
-              fill="#fdba74"
+              fill="var(--leo-accent-soft)"
             />
           ))}
 

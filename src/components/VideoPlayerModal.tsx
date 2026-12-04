@@ -169,10 +169,10 @@ export const VideoPlayerModal = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/90 backdrop-blur-lg animate-in fade-in duration-200">
-      <div className="relative w-full max-w-6xl max-h-[94vh] flex flex-col rounded-2xl border border-orange-500/40 bg-[#1f0d06] shadow-2xl overflow-hidden glow-emerald">
+      <div className="relative w-full max-w-6xl max-h-[94vh] flex flex-col rounded-2xl border border-orange-500/40 bg-[var(--leo-surface)] shadow-2xl overflow-hidden glow-emerald">
 
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-orange-950 bg-[#150703]">
+        <div className="flex items-center justify-between px-5 py-3.5 border-b border-orange-950 bg-[var(--leo-deep)]">
           <div className="flex items-center gap-3">
             <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-orange-950 text-amber-300 border border-orange-600/30">
               {folder.code}
@@ -232,7 +232,7 @@ export const VideoPlayerModal = ({
             </div>
 
             {/* Video Controls Bar */}
-            <div className="p-4 bg-[#1f0d06] border-t border-orange-950 space-y-3">
+            <div className="p-4 bg-[var(--leo-surface)] border-t border-orange-950 space-y-3">
               <div className="flex items-center gap-3 font-mono text-xs text-zinc-400">
                 <span className="text-amber-400 font-semibold">
                   LIVE FILE
@@ -375,7 +375,7 @@ export const VideoPlayerModal = ({
           </div>
 
           {/* Right Sidebar */}
-          <div className="w-full lg:w-80 border-t lg:border-t-0 lg:border-l border-orange-950 bg-[#1f0d06] flex flex-col max-h-72 lg:max-h-none">
+          <div className="w-full lg:w-80 border-t lg:border-t-0 lg:border-l border-orange-950 bg-[var(--leo-surface)] flex flex-col max-h-72 lg:max-h-none">
 
             {/* Sidebar Tabs */}
             <div className="flex items-center border-b border-zinc-900 font-mono text-xs">
@@ -424,7 +424,7 @@ export const VideoPlayerModal = ({
                         }}
                         className={`p-2.5 rounded-lg border text-left cursor-pointer transition-all flex items-start gap-2.5 ${
                           isCurrent
-                            ? 'border-orange-500/80 bg-orange-950/40 text-amber-300 shadow-[0_0_12px_rgba(249, 115, 22,0.2)]'
+                            ? 'border-orange-500/80 bg-orange-950/40 text-amber-300 shadow-[0_0_12px_color-mix(in_srgb,_var(--leo-accent)_20%,_transparent)]'
                             : 'border-zinc-900 bg-zinc-950/60 text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900/60 hover:border-zinc-800'
                         }`}
                       >
@@ -472,7 +472,7 @@ export const VideoPlayerModal = ({
             </div>
 
             {/* Sidebar Bottom */}
-            <div className="p-3 border-t border-zinc-900 bg-[#150703] flex items-center justify-between text-xs font-mono text-zinc-400">
+            <div className="p-3 border-t border-zinc-900 bg-[var(--leo-deep)] flex items-center justify-between text-xs font-mono text-zinc-400">
               <span className="flex items-center gap-1.5 text-cyan-400">
                 <Send className="w-3.5 h-3.5" />
                 LEO STUDY SUPPORT

@@ -25,7 +25,7 @@ export const Hero = ({
   userId,
 }: HeroProps) => {
   return (
-    <div className="relative pt-8 pb-12 sm:pt-12 sm:pb-16 overflow-hidden rounded-3xl hero-photo border border-orange-500/30 shadow-[0_0_60px_-10px_rgba(249,115,22,0.5)]">
+    <div className="relative pt-8 pb-12 sm:pt-12 sm:pb-16 overflow-hidden rounded-3xl hero-photo border border-orange-500/30 shadow-[0_0_60px_-10px_color-mix(in_srgb,_var(--leo-accent)_50%,_transparent)]">
       <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-4xl h-96 bg-radial-gradient pointer-events-none -z-10" />
 
       <div className="max-w-5xl mx-auto px-4 sm:px-6 text-center space-y-6">
@@ -41,7 +41,7 @@ export const Hero = ({
         <div className="space-y-2">
           <h1 className="font-cinzel text-4xl sm:text-6xl lg:text-7xl font-extrabold tracking-wider text-white">
             LEO{' '}
-            <span className="text-amber-400 drop-shadow-[0_0_25px_rgba(249,115,22,0.5)]">
+            <span className="text-amber-400 drop-shadow-[0_0_25px_color-mix(in_srgb,_var(--leo-accent)_50%,_transparent)]">
               WAR BEGINS
             </span>
           </h1>
@@ -60,7 +60,7 @@ export const Hero = ({
               playClickSound();
               onScrollToFolders();
             }}
-            className="flex items-center gap-2 px-6 py-3 rounded-xl bg-orange-500 text-black font-bold font-sans text-sm hover:bg-amber-400 transition-all shadow-[0_0_20px_rgba(249,115,22,0.35)] cursor-pointer group"
+            className="flex items-center gap-2 px-6 py-3 rounded-xl bg-orange-500 text-black font-bold font-sans text-sm hover:bg-amber-400 transition-all shadow-[0_0_20px_color-mix(in_srgb,_var(--leo-accent)_35%,_transparent)] cursor-pointer group"
           >
             <span>Explore All Folders</span>
             <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />

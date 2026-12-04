@@ -127,10 +127,10 @@ export const BatchPage = ({
 
   return (
     <div className="page-in">
-      <div className="relative w-full flex flex-col rounded-2xl border border-orange-500/40 bg-[#1f0d06] shadow-2xl overflow-hidden">
+      <div className="relative w-full flex flex-col rounded-2xl border border-orange-500/40 bg-[var(--leo-surface)] shadow-2xl overflow-hidden">
 
         {/* HEADER */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-orange-950 bg-[#150703]">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-orange-950 bg-[var(--leo-deep)]">
           <div className="flex items-center gap-3">
             <span className="font-mono text-xs font-bold px-2.5 py-1 rounded-md border border-orange-500/40 bg-orange-950 text-amber-300">
               {folder.code}
@@ -220,7 +220,7 @@ export const BatchPage = ({
         </div>
 
         {/* SEPARATE TABS */}
-        <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-3 border-b border-zinc-900 bg-[#1f0d06]">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-3 border-b border-zinc-900 bg-[var(--leo-surface)]">
           <div className="flex items-center gap-2 font-mono text-xs">
             <button
               onClick={() => {
@@ -493,7 +493,7 @@ export const BatchPage = ({
         </div>
 
         {/* FOOTER */}
-        <div className="px-6 py-3 border-t border-orange-950 bg-[#150703] flex items-center justify-between text-xs font-mono text-zinc-400">
+        <div className="px-6 py-3 border-t border-orange-950 bg-[var(--leo-deep)] flex items-center justify-between text-xs font-mono text-zinc-400">
           <span className="flex items-center gap-1 text-amber-400">
             <Sparkles className="w-3.5 h-3.5" />
             Managed by LEO ERA BACKEND
