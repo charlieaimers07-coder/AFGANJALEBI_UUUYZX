@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { useAuth } from '../context/AuthContext';
 import { CourseFolder, Lecture } from '../types';
 import {
   X, Play, Pause, CheckCircle2,
@@ -49,6 +50,7 @@ export const VideoPlayerModal = ({
   onToggleComplete,
   onOpenPdfForBatch,
 }: VideoPlayerModalProps) => {
+  const { profile } = useAuth();
   const [isPlaying, setIsPlaying] = useState(true);
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(1);
   const [notes, setNotes] = useState<string>('');
@@ -186,7 +188,8 @@ export const VideoPlayerModal = ({
   // Best-effort deterrence only: browser signals can be spoofed and may
   // occasionally produce false positives. The backend stores strikes.
   useEffect(() => {
-    if (!lecture) return;
+    // Admin accounts are fully exempt from browser detection and logout.
+    if (!lecture || profile?.role === 'admin') return;
 
     let active = true;
     const gateway = (import.meta.env.VITE_LEO_GATEWAY_URL || '').replace(/\/$/, '');
@@ -269,7 +272,7 @@ export const VideoPlayerModal = ({
       window.removeEventListener('contextmenu', onContextMenu);
       window.clearInterval(inspectTimer);
     };
-  }, [lecture?.id]);
+  }, [lecture?.id, profile?.role]);
 
   if (!lecture || !folder) return null;
 
