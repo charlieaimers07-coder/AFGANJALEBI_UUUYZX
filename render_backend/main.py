@@ -6,6 +6,7 @@ import hmac
 import hashlib
 import base64
 import uuid
+from datetime import datetime, timezone, timedelta
 from typing import Optional
 
 import httpx
@@ -23,7 +24,7 @@ from telethon.tl.types import (
 
 app = FastAPI(
     title="LEO Telegram Media Gateway",
-    version="2.1.1",
+    version="2.2.0",
 )
 
 
@@ -140,7 +141,7 @@ async def health():
 # SUPABASE USER IDENTITY
 # =========================================================
 
-async def identity(authorization: str):
+async def identity(authorization: str, enforce_security: bool = True):
     if not SUPABASE_URL or not SUPABASE_ANON_KEY:
         raise HTTPException(
             503,
@@ -182,6 +183,32 @@ async def identity(authorization: str):
             )
 
         user = response.json()
+
+        # Security strikes are stored server-side so clearing browser data
+        # does not reset the warning/block state.
+        if enforce_security:
+            security_rows = await service_db_request(
+                "GET",
+                "leo_security_status",
+                {
+                    "user_id": f'eq.{user["id"]}',
+                    "select": "strikes,blocked_until",
+                    "limit": "1",
+                },
+            )
+            if security_rows and security_rows[0].get("blocked_until"):
+                blocked_value = security_rows[0]["blocked_until"]
+                try:
+                    blocked_at = datetime.fromisoformat(
+                        blocked_value.replace("Z", "+00:00")
+                    )
+                    if blocked_at > datetime.now(timezone.utc):
+                        raise HTTPException(
+                            403,
+                            "Your LEO account is temporarily blocked after repeated security warnings.",
+                        )
+                except ValueError:
+                    pass
 
         profile_response = await h.get(
             f"{SUPABASE_URL}/rest/v1/profiles",
@@ -337,6 +364,91 @@ async def service_db_request(
         return response.json()
     except Exception:
         return []
+
+
+# =========================================================
+# CLIENT SECURITY REPORTING (DETERRENCE ONLY)
+# =========================================================
+
+class SecurityReportRequest(BaseModel):
+    reason: str
+
+
+@app.post("/security/report")
+async def report_security_event(
+    payload: SecurityReportRequest,
+    authorization: str = Header(default=""),
+):
+    allowed_reasons = {"developer_tools", "unsupported_browser"}
+    if payload.reason not in allowed_reasons:
+        raise HTTPException(400, "Invalid security event")
+
+    user, _profile, _headers = await identity(
+        authorization,
+        enforce_security=False,
+    )
+    user_id = user["id"]
+
+    rows = await service_db_request(
+        "GET",
+        "leo_security_status",
+        {
+            "user_id": f"eq.{user_id}",
+            "select": "user_id,strikes,blocked_until",
+            "limit": "1",
+        },
+    )
+
+    now = datetime.now(timezone.utc)
+    blocked_until = None
+    if rows:
+        current_strikes = int(rows[0].get("strikes") or 0)
+        if current_strikes >= 1:
+            blocked_until = (now + timedelta(hours=24)).isoformat()
+            await service_db_request(
+                "PATCH",
+                "leo_security_status",
+                {"user_id": f"eq.{user_id}"},
+                {
+                    "strikes": current_strikes + 1,
+                    "last_reason": payload.reason,
+                    "last_detected_at": now.isoformat(),
+                    "blocked_until": blocked_until,
+                },
+            )
+            return {
+                "ok": False,
+                "blocked": True,
+                "message": "Repeated security detection. Your account is blocked for 24 hours.",
+            }
+
+        await service_db_request(
+            "PATCH",
+            "leo_security_status",
+            {"user_id": f"eq.{user_id}"},
+            {
+                "strikes": 1,
+                "last_reason": payload.reason,
+                "last_detected_at": now.isoformat(),
+            },
+        )
+    else:
+        await service_db_request(
+            "POST",
+            "leo_security_status",
+            body={
+                "user_id": user_id,
+                "strikes": 1,
+                "last_reason": payload.reason,
+                "last_detected_at": now.isoformat(),
+            },
+        )
+
+    return {
+        "ok": True,
+        "blocked": False,
+        "message": "Security warning recorded. A repeated detection will temporarily block this account.",
+    }
 
 
 # =========================================================
@@ -1219,6 +1331,25 @@ def verify_token(
 # =========================================================
 
 async def verify_active_media_ticket(ticket):
+    security_rows = await service_db_request(
+        "GET",
+        "leo_security_status",
+        {
+            "user_id": f'eq.{ticket["user_id"]}',
+            "select": "blocked_until",
+            "limit": "1",
+        },
+    )
+    if security_rows and security_rows[0].get("blocked_until"):
+        try:
+            blocked_at = datetime.fromisoformat(
+                security_rows[0]["blocked_until"].replace("Z", "+00:00")
+            )
+            if blocked_at > datetime.now(timezone.utc):
+                raise HTTPException(403, "Media access blocked for this account")
+        except ValueError:
+            pass
+
     rows = await service_db_request(
         "GET",
         MEDIA_TOKEN_TABLE,
@@ -1396,6 +1527,19 @@ async def stream_media(
     request: Request,
     token: str,
 ):
+    # Basic browser-context restriction: a copied URL opened as a normal
+    # document is rejected. These headers are useful deterrents, not DRM.
+    fetch_dest = request.headers.get("sec-fetch-dest", "").lower()
+    if fetch_dest != "video":
+        raise HTTPException(403, "Media links can only be used in the LEO video player")
+
+    origin = request.headers.get("origin", "").rstrip("/")
+    referer = request.headers.get("referer", "")
+    if WEB_ORIGIN and origin and origin != WEB_ORIGIN:
+        raise HTTPException(403, "Media links can only be used on the LEO website")
+    if WEB_ORIGIN and referer and not referer.startswith(WEB_ORIGIN + "/"):
+        raise HTTPException(403, "Media links can only be used on the LEO website")
+
     require_telegram()
 
     ticket = verify_token(token)
