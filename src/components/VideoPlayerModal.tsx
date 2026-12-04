@@ -59,6 +59,7 @@ export const VideoPlayerModal = ({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const activeTokenRef = useRef('');
   const restorePlaybackRef = useRef<{ time: number; playing: boolean } | null>(null);
+  const securityTriggeredRef = useRef(false);
 
   useEffect(() => {
     let live = true;
@@ -181,6 +182,95 @@ export const VideoPlayerModal = ({
       void revokeToken(token);
     };
   }, [lecture?.id, lecture?.videoUrl]);
+
+  // Best-effort deterrence only: browser signals can be spoofed and may
+  // occasionally produce false positives. The backend stores strikes.
+  useEffect(() => {
+    if (!lecture) return;
+
+    let active = true;
+    const gateway = (import.meta.env.VITE_LEO_GATEWAY_URL || '').replace(/\/$/, '');
+    securityTriggeredRef.current = false;
+
+    const reportAndSignOut = async (reason: 'developer_tools' | 'unsupported_browser') => {
+      if (!active || securityTriggeredRef.current || !gateway) return;
+      securityTriggeredRef.current = true;
+      videoRef.current?.pause();
+      setStreamUrl('');
+      setStreamError('Security check triggered. Signing out…');
+
+      let message = reason === 'developer_tools'
+        ? 'Developer tools detected. You have been signed out. If detected again, your account will be temporarily blocked.'
+        : 'Unsupported download browser (1DM) detected. You have been signed out. If detected again, your account will be temporarily blocked.';
+
+      try {
+        const { data } = await supabase.auth.getSession();
+        const accessToken = data.session?.access_token;
+        if (accessToken) {
+          const response = await fetch(`${gateway}/security/report`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${accessToken}`,
+            },
+            body: JSON.stringify({ reason }),
+          });
+          const result = await response.json().catch(() => ({}));
+          if (result.blocked) {
+            message = 'Repeated developer-tools or unsupported-browser detection. Your LEO account has been blocked for 24 hours.';
+          } else if (!response.ok) {
+            message = 'A security check was triggered. Please sign in again and use a supported browser.';
+          }
+        }
+      } catch {
+        // Still sign out locally if the report cannot reach the gateway.
+      }
+
+      if (!active) return;
+      window.alert(message);
+      await supabase.auth.signOut();
+      onClose();
+    };
+
+    const ua = navigator.userAgent.toLowerCase();
+    if (/\b1dm(?:\+)?(?:\b|\s)|1dm browser|idm browser/.test(ua)) {
+      void reportAndSignOut('unsupported_browser');
+    }
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      const key = event.key.toLowerCase();
+      const devtoolsShortcut =
+        key === 'f12' ||
+        (event.ctrlKey && event.shiftKey && ['i', 'j', 'c'].includes(key)) ||
+        (event.metaKey && event.altKey && ['i', 'j', 'c'].includes(key));
+      if (devtoolsShortcut) {
+        event.preventDefault();
+        event.stopPropagation();
+        void reportAndSignOut('developer_tools');
+      }
+    };
+
+    const onContextMenu = (event: MouseEvent) => event.preventDefault();
+    const inspectSize = () => {
+      const widthGap = Math.abs(window.outerWidth - window.innerWidth);
+      const heightGap = Math.abs(window.outerHeight - window.innerHeight);
+      if (widthGap > 280 || heightGap > 280) {
+        void reportAndSignOut('developer_tools');
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('contextmenu', onContextMenu);
+    const inspectTimer = window.setInterval(inspectSize, 1500);
+
+    return () => {
+      active = false;
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('contextmenu', onContextMenu);
+      window.clearInterval(inspectTimer);
+    };
+  }, [lecture?.id]);
+
   if (!lecture || !folder) return null;
 
   // Identify the selected Telegram subject/topic.
