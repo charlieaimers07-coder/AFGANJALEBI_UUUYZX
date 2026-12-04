@@ -254,6 +254,50 @@ export function AdminPaymentPanel({ batches }: { batches: Batch[] }) {
     if (e) setError(e.message); else { setMessage('Request rejected. The student will see your reason in the portal.'); await load(); }
   };
 
+  const deleteRequest = async (req: PurchaseRequest) => {
+    const confirmed = window.confirm(
+      `Delete this ${req.status} request from ${req.profiles?.email || req.student_id}? This permanently removes the request and cannot be undone.`
+    );
+    if (!confirmed) return;
+
+    setBusy(true);
+    setError('');
+    setMessage('');
+
+    const { error: deleteError } = await supabase
+      .from('leo_purchase_requests')
+      .delete()
+      .eq('id', req.id);
+
+    if (deleteError) {
+      setBusy(false);
+      setError(`Could not delete request: ${deleteError.message}`);
+      return;
+    }
+
+    // Remove its uploaded screenshot as well, if the request has one.
+    const { imagePath } = parseSubmissionDetails(req.giftcard_details || '');
+    if (imagePath) {
+      const storagePath = imagePath.replace(/^payment-screenshots\//, '');
+      const { error: storageError } = await supabase
+        .storage
+        .from('payment-screenshots')
+        .remove([storagePath]);
+
+      setBusy(false);
+      if (storageError) {
+        setMessage('Request deleted, but its screenshot could not be removed from Storage. Check Storage permissions.');
+        await load();
+        return;
+      }
+    } else {
+      setBusy(false);
+    }
+
+    setMessage('Purchase request deleted.');
+    await load();
+  };
+
   const validityLabel = (days: number | null | undefined) => days == null ? 'Lifetime access' : `${days} days`;
 
   return <div className="space-y-6">
@@ -328,7 +372,15 @@ export function AdminPaymentPanel({ batches }: { batches: Batch[] }) {
             </div>
           </div>
           {req.status === 'rejected' && <p className="text-xs text-red-300">Rejection reason: {req.rejection_reason}</p>}
-          {req.status === 'pending' && <div className="flex flex-wrap gap-2"><button disabled={busy} onClick={() => void approve(req)} className="flex items-center gap-1 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold"><Check size={14}/> Grant access</button><button disabled={busy} onClick={() => void reject(req)} className="flex items-center gap-1 rounded-lg border border-red-800 px-3 py-2 text-xs text-red-300"><XCircle size={14}/> Reject</button></div>}
+          <div className="flex flex-wrap gap-2">
+            {req.status === 'pending' && <>
+              <button disabled={busy} onClick={() => void approve(req)} className="flex items-center gap-1 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold"><Check size={14}/> Grant access</button>
+              <button disabled={busy} onClick={() => void reject(req)} className="flex items-center gap-1 rounded-lg border border-red-800 px-3 py-2 text-xs text-red-300"><XCircle size={14}/> Reject</button>
+            </>}
+            <button disabled={busy} onClick={() => void deleteRequest(req)} title="Delete request" aria-label={`Delete request from ${req.profiles?.email || req.student_id}`} className="flex items-center gap-1 rounded-lg border border-red-800 px-3 py-2 text-xs text-red-300 hover:bg-red-950/40 disabled:opacity-50">
+              <Trash2 size={14}/> Delete request
+            </button>
+          </div>
         </article>;
       })}
     </section>
