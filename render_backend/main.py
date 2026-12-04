@@ -1,3 +1,4 @@
+
 import os
 import re
 import time
@@ -19,9 +20,44 @@ from telethon.tl.types import (
     DocumentAttributeFilename,
 )
 
-app = FastAPI(title="LEO Telegram Media Gateway", version="2.1.0")
+
+app = FastAPI(
+    title="LEO Telegram Media Gateway",
+    version="2.1.1",
+)
+
+
+# =========================================================
+# ENVIRONMENT VARIABLES
+# =========================================================
 
 WEB_ORIGIN = os.getenv("WEB_ORIGIN", "").rstrip("/")
+
+TG_API_ID = int(os.getenv("TELEGRAM_API_ID", "0"))
+TG_API_HASH = os.getenv("TELEGRAM_API_HASH", "")
+TG_SESSION = os.getenv("TELEGRAM_SESSION", "")
+
+SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
+SUPABASE_ANON_KEY = os.getenv("SUPABASE_ANON_KEY", "")
+
+SUPABASE_SERVICE_ROLE_KEY = (
+    os.getenv("SUPABASE_SECRET_KEY")
+    or os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
+).strip()
+
+MEDIA_SIGNING_SECRET = os.getenv("MEDIA_SIGNING_SECRET", "")
+
+
+# =========================================================
+# TELEGRAM CLIENT
+# =========================================================
+
+client: Optional[TelegramClient] = None
+
+
+# =========================================================
+# CORS
+# =========================================================
 
 app.add_middleware(
     CORSMiddleware,
@@ -31,20 +67,10 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-TG_API_ID = int(os.getenv("TELEGRAM_API_ID", "0"))
-TG_API_HASH = os.getenv("TELEGRAM_API_HASH", "")
-TG_SESSION = os.getenv("TELEGRAM_SESSION", "")
 
-SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
-SUPABASE_ANON_KEY = os.getenv("SUPABASE_ANON_KEY", "")
-SUPABASE_SERVICE_ROLE_KEY = (
-    os.getenv("SUPABASE_SECRET_KEY")
-    or os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
-)
-MEDIA_SIGNING_SECRET = os.getenv("MEDIA_SIGNING_SECRET", "")
-
-client: Optional[TelegramClient] = None
-
+# =========================================================
+# BASIC ROUTES
+# =========================================================
 
 @app.get("/")
 @app.head("/")
@@ -66,7 +92,21 @@ async def startup():
             TG_API_ID,
             TG_API_HASH,
         )
+
         await client.connect()
+
+        print("LEO Telegram client connection initialized.")
+
+        if await client.is_user_authorized():
+            print("LEO Telegram session is authorized.")
+        else:
+            print("WARNING: Telegram session is not authorized.")
+
+    else:
+        print(
+            "WARNING: Telegram is not configured. "
+            "Check TELEGRAM_API_ID, TELEGRAM_API_HASH and TELEGRAM_SESSION."
+        )
 
 
 @app.on_event("shutdown")
@@ -84,7 +124,10 @@ async def health():
         try:
             connected = await client.is_user_authorized()
         except Exception as exc:
-            print("Telegram authorization check:", type(exc).__name__)
+            print(
+                "Telegram authorization check:",
+                type(exc).__name__,
+            )
 
     return {
         "ok": True,
@@ -93,11 +136,33 @@ async def health():
     }
 
 
-async def identity(authorization: str):
-    if not authorization or not authorization.lower().startswith("bearer "):
-        raise HTTPException(401, "Sign in required")
+# =========================================================
+# SUPABASE USER IDENTITY
+# =========================================================
 
-    token = authorization.split(" ", 1)[1]
+async def identity(authorization: str):
+    if not SUPABASE_URL or not SUPABASE_ANON_KEY:
+        raise HTTPException(
+            503,
+            "Supabase authentication is not configured.",
+        )
+
+    if (
+        not authorization
+        or not authorization.lower().startswith("bearer ")
+    ):
+        raise HTTPException(
+            401,
+            "Sign in required",
+        )
+
+    token = authorization.split(" ", 1)[1].strip()
+
+    if not token:
+        raise HTTPException(
+            401,
+            "Invalid LEO session",
+        )
 
     headers = {
         "apikey": SUPABASE_ANON_KEY,
@@ -111,7 +176,10 @@ async def identity(authorization: str):
         )
 
         if response.status_code != 200:
-            raise HTTPException(401, "Invalid LEO session")
+            raise HTTPException(
+                401,
+                "Invalid LEO session",
+            )
 
         user = response.json()
 
@@ -124,14 +192,28 @@ async def identity(authorization: str):
             headers=headers,
         )
 
-        profiles = (
-            profile_response.json()
-            if profile_response.status_code == 200
-            else []
-        )
+        if profile_response.status_code >= 400:
+            print(
+                "LEO profile lookup failed:",
+                profile_response.status_code,
+                profile_response.text[:500],
+            )
 
-        if not profiles or not profiles[0].get("is_active"):
-            raise HTTPException(403, "Active LEO account required")
+            raise HTTPException(
+                503,
+                "Could not verify your LEO account.",
+            )
+
+        profiles = profile_response.json()
+
+        if (
+            not profiles
+            or not profiles[0].get("is_active")
+        ):
+            raise HTTPException(
+                403,
+                "Active LEO account required",
+            )
 
         return user, profiles[0], headers
 
@@ -140,36 +222,44 @@ async def admin(authorization: str):
     user, profile, headers = await identity(authorization)
 
     if profile.get("role") != "admin":
-        raise HTTPException(403, "LEO admin access required")
+        raise HTTPException(
+            403,
+            "LEO admin access required",
+        )
 
     return user, headers
 
 
-@app.delete("/admin/users/{user_id}")
-async def delete_auth_user(user_id: str, authorization: str = Header(default="")):
-    admin_user, _ = await admin(authorization)
-    if user_id == admin_user.get("id"):
-        raise HTTPException(400, "You cannot delete the account you are currently using")
-    if not SUPABASE_SERVICE_ROLE_KEY:
-        raise HTTPException(500, "SUPABASE_SERVICE_ROLE_KEY is not configured on the LEO backend")
+# =========================================================
+# SUPABASE SERVER-SIDE HEADERS
+# =========================================================
+
+def _service_headers():
+    if not SUPABASE_URL or not SUPABASE_SERVICE_ROLE_KEY:
+        raise HTTPException(
+            503,
+            "LEO media authorization is not configured on the backend.",
+        )
+
+    key = SUPABASE_SERVICE_ROLE_KEY.strip()
 
     headers = {
-        "apikey": SUPABASE_SERVICE_ROLE_KEY,
-        "Authorization": f"Bearer {SUPABASE_SERVICE_ROLE_KEY}",
+        "apikey": key,
+        "Content-Type": "application/json",
+        "Accept": "application/json",
     }
-    async with httpx.AsyncClient(timeout=30) as h:
-        response = await h.delete(
-            f"{SUPABASE_URL}/auth/v1/admin/users/{user_id}",
-            headers=headers,
-        )
-    if response.status_code not in (200, 204):
-        try:
-            detail = response.json().get("msg") or response.json().get("message") or "Supabase rejected the deletion"
-        except Exception:
-            detail = "Supabase rejected the deletion"
-        raise HTTPException(response.status_code, detail)
-    return {"ok": True, "deleted_user_id": user_id}
 
+    # New Supabase secret keys are not JWTs.
+    # Legacy service_role keys are JWTs.
+    if not key.startswith("sb_secret_"):
+        headers["Authorization"] = f"Bearer {key}"
+
+    return headers
+
+
+# =========================================================
+# SUPABASE DATABASE REQUESTS
+# =========================================================
 
 async def db_request(
     method,
@@ -179,6 +269,7 @@ async def db_request(
     body=None,
 ):
     headers = dict(token_headers)
+
     headers["Content-Type"] = "application/json"
 
     async with httpx.AsyncClient(timeout=60) as h:
@@ -191,6 +282,13 @@ async def db_request(
         )
 
     if response.status_code >= 400:
+        print(
+            f"LEO user database request failed: "
+            f"{method} {table} "
+            f"HTTP {response.status_code}: "
+            f"{response.text[:1000]}"
+        )
+
         raise HTTPException(
             response.status_code,
             response.text[:800],
@@ -198,6 +296,123 @@ async def db_request(
 
     return response.json() if response.content else []
 
+
+async def service_db_request(
+    method,
+    table,
+    params=None,
+    body=None,
+):
+    headers = _service_headers()
+
+    if method.upper() == "POST":
+        headers["Prefer"] = "return=minimal"
+
+    async with httpx.AsyncClient(timeout=25) as h:
+        response = await h.request(
+            method,
+            f"{SUPABASE_URL}/rest/v1/{table}",
+            headers=headers,
+            params=params,
+            json=body,
+        )
+
+    if response.status_code >= 400:
+        print(
+            f"LEO service database request failed: "
+            f"{method} {table} "
+            f"HTTP {response.status_code}: "
+            f"{response.text[:1000]}"
+        )
+
+        raise HTTPException(
+            status_code=503,
+            detail="Could not verify LEO media access. Please try again.",
+        )
+
+    if not response.content:
+        return []
+
+    try:
+        return response.json()
+    except Exception:
+        return []
+
+
+# =========================================================
+# DELETE AUTH USER
+# =========================================================
+
+@app.delete("/admin/users/{user_id}")
+async def delete_auth_user(
+    user_id: str,
+    authorization: str = Header(default=""),
+):
+    admin_user, _ = await admin(authorization)
+
+    if user_id == admin_user.get("id"):
+        raise HTTPException(
+            400,
+            "You cannot delete the account you are currently using",
+        )
+
+    if not SUPABASE_SERVICE_ROLE_KEY:
+        raise HTTPException(
+            500,
+            "Supabase server-side key is not configured on the LEO backend",
+        )
+
+    key = SUPABASE_SERVICE_ROLE_KEY.strip()
+
+    headers = {
+        "apikey": key,
+        "Content-Type": "application/json",
+    }
+
+    # Only legacy JWT service_role keys use this Bearer header.
+    if not key.startswith("sb_secret_"):
+        headers["Authorization"] = f"Bearer {key}"
+
+    async with httpx.AsyncClient(timeout=30) as h:
+        response = await h.delete(
+            f"{SUPABASE_URL}/auth/v1/admin/users/{user_id}",
+            headers=headers,
+        )
+
+    if response.status_code not in (200, 204):
+        try:
+            data = response.json()
+
+            detail = (
+                data.get("msg")
+                or data.get("message")
+                or data.get("error_description")
+                or "Supabase rejected the deletion"
+            )
+
+        except Exception:
+            detail = "Supabase rejected the deletion"
+
+        print(
+            "LEO user deletion failed:",
+            response.status_code,
+            response.text[:500],
+        )
+
+        raise HTTPException(
+            response.status_code,
+            detail,
+        )
+
+    return {
+        "ok": True,
+        "deleted_user_id": user_id,
+    }
+
+
+# =========================================================
+# TELEGRAM HELPERS
+# =========================================================
 
 def require_telegram():
     if not client or not client.is_connected():
@@ -212,6 +427,7 @@ def file_meta(msg):
     Recognise PDF, HTML/HTM and video Telegram documents.
     Returns None for unsupported Telegram media.
     """
+
     media = getattr(msg, "media", None)
 
     if not media:
@@ -259,16 +475,18 @@ def file_meta(msg):
         or duration is not None
     )
 
-    # Keep video classification separate from document classification.
     if is_pdf:
         kind = "pdf"
         final_mime = "application/pdf"
+
     elif is_html:
         kind = "html"
         final_mime = "text/html; charset=utf-8"
+
     elif is_video:
         kind = "video"
         final_mime = mime or "video/mp4"
+
     else:
         return None
 
@@ -301,6 +519,10 @@ def clean_title(value):
     return str(value or "").strip()
 
 
+# =========================================================
+# TELEGRAM IMPORT REQUEST
+# =========================================================
+
 class ImportRequest(BaseModel):
     chat_id: str
     batch_id: str
@@ -308,9 +530,16 @@ class ImportRequest(BaseModel):
     subject_keyword: Optional[str] = None
 
 
+# =========================================================
+# TELEGRAM GROUP LIST
+# =========================================================
+
 @app.get("/telegram/chats")
-async def chats(authorization: str = Header(default="")):
+async def chats(
+    authorization: str = Header(default=""),
+):
     await admin(authorization)
+
     require_telegram()
 
     result = []
@@ -320,12 +549,20 @@ async def chats(authorization: str = Header(default="")):
             result.append({
                 "id": str(dialog.id),
                 "title": dialog.name,
-                "username": getattr(dialog.entity, "username", None),
+                "username": getattr(
+                    dialog.entity,
+                    "username",
+                    None,
+                ),
                 "unread_count": dialog.unread_count,
             })
 
     return result
 
+
+# =========================================================
+# TELEGRAM IMPORT
+# =========================================================
 
 @app.post("/telegram/import")
 async def import_group(
@@ -333,6 +570,7 @@ async def import_group(
     authorization: str = Header(default=""),
 ):
     user, headers = await admin(authorization)
+
     require_telegram()
 
     rows = await db_request(
@@ -346,14 +584,16 @@ async def import_group(
     )
 
     if not rows:
-        raise HTTPException(404, "Target batch not found or not visible")
+        raise HTTPException(
+            404,
+            "Target batch not found or not visible",
+        )
 
     batch = rows[0]
 
     chapters = batch.get("chapters") or []
     notes = batch.get("notes") or []
 
-    # Keep existing topics and lectures.
     chapter_map = {}
 
     for chapter in chapters:
@@ -363,7 +603,9 @@ async def import_group(
             chapter_map[name] = {
                 **chapter,
                 "name": name,
-                "lectures": list(chapter.get("lectures") or []),
+                "lectures": list(
+                    chapter.get("lectures") or []
+                ),
             }
 
     imported = 0
@@ -371,11 +613,14 @@ async def import_group(
     skipped = 0
 
     try:
-        entity = await client.get_entity(int(payload.chat_id))
+        entity = await client.get_entity(
+            int(payload.chat_id)
+        )
     except Exception:
-        entity = await client.get_entity(payload.chat_id)
+        entity = await client.get_entity(
+            payload.chat_id
+        )
 
-    # Read messages first so topic headings can be resolved before import.
     messages = []
 
     async for msg in client.iter_messages(
@@ -390,7 +635,10 @@ async def import_group(
 
     for msg in messages:
         action = getattr(msg, "action", None)
-        topic_title = clean_title(getattr(action, "title", None))
+
+        topic_title = clean_title(
+            getattr(action, "title", None)
+        )
 
         if topic_title:
             topic_names[int(msg.id)] = topic_title
@@ -398,10 +646,14 @@ async def import_group(
     referenced_topic_ids = {
         int(topic_id)
         for msg in messages
-        if (topic_id := get_topic_id(msg)) is not None
+        if (
+            topic_id := get_topic_id(msg)
+        ) is not None
     }
 
-    missing_topic_ids = referenced_topic_ids.difference(topic_names)
+    missing_topic_ids = referenced_topic_ids.difference(
+        topic_names
+    )
 
     for topic_id in missing_topic_ids:
         try:
@@ -410,8 +662,15 @@ async def import_group(
                 ids=topic_id,
             )
 
-            action = getattr(root_message, "action", None)
-            topic_title = clean_title(getattr(action, "title", None))
+            action = getattr(
+                root_message,
+                "action",
+                None,
+            )
+
+            topic_title = clean_title(
+                getattr(action, "title", None)
+            )
 
             if topic_title:
                 topic_names[topic_id] = topic_title
@@ -422,60 +681,86 @@ async def import_group(
                 f"{type(exc).__name__}"
             )
 
-    # Associate media with forum topics or ordinary text headings.
+    # Associate media with forum topics or text headings.
     message_topics = {}
     heading_topics = {}
     current_subject = None
 
     for msg in messages:
         topic_id = get_topic_id(msg)
+
         reply = getattr(msg, "reply_to", None)
+
         reply_to_id = (
             getattr(reply, "reply_to_msg_id", None)
             if reply else None
         )
 
-        subject = topic_names.get(topic_id) if topic_id else None
+        subject = (
+            topic_names.get(topic_id)
+            if topic_id
+            else None
+        )
 
         if not subject and int(msg.id) in topic_names:
             subject = topic_names[int(msg.id)]
 
         if not subject and reply_to_id is not None:
-            subject = heading_topics.get(int(reply_to_id))
+            subject = heading_topics.get(
+                int(reply_to_id)
+            )
 
         if subject:
             current_subject = subject
 
-        # In ordinary groups, standalone text messages can be subject headings.
+        # Ordinary group text headings.
         if (
             not subject
             and not topic_id
             and not getattr(msg, "action", None)
             and not getattr(msg, "media", None)
         ):
-            text = clean_title(getattr(msg, "message", ""))
+            text = clean_title(
+                getattr(msg, "message", "")
+            )
 
-            if text and len(text) <= 100 and not text.startswith("http"):
-                heading = re.sub(r"^[\W_\d]+", "", text).strip()
+            if (
+                text
+                and len(text) <= 100
+                and not text.startswith("http")
+            ):
+                heading = re.sub(
+                    r"^[\W_\d]+",
+                    "",
+                    text,
+                ).strip()
 
                 if heading:
                     subject = heading
                     current_subject = heading
+
                     heading_topics[int(msg.id)] = heading
 
         if subject:
             message_topics[int(msg.id)] = subject
+
         elif topic_id and topic_names.get(topic_id):
-            message_topics[int(msg.id)] = topic_names[topic_id]
+            message_topics[int(msg.id)] = topic_names[
+                topic_id
+            ]
+
         elif (
             reply_to_id is not None
             and int(reply_to_id) in heading_topics
         ):
-            message_topics[int(msg.id)] = heading_topics[int(reply_to_id)]
+            message_topics[int(msg.id)] = heading_topics[
+                int(reply_to_id)
+            ]
+
         elif current_subject:
             message_topics[int(msg.id)] = current_subject
 
-    # Add real Telegram topics without creating Chapter 1 / General.
+    # Add real Telegram topics.
     for topic_name in set(topic_names.values()):
         chapter_map.setdefault(
             topic_name,
@@ -485,7 +770,7 @@ async def import_group(
             },
         )
 
-    # Import supported files and update previously imported messages.
+    # Import supported files.
     for msg in messages:
         meta = file_meta(msg)
 
@@ -494,7 +779,6 @@ async def import_group(
 
         subject = message_topics.get(int(msg.id))
 
-        # Preserve the existing topic-based organisation rule.
         if not subject:
             skipped += 1
             continue
@@ -504,7 +788,10 @@ async def import_group(
                 subject + " " + clean_title(msg.message)
             ).lower()
 
-            if payload.subject_keyword.lower() not in search_text:
+            if (
+                payload.subject_keyword.lower()
+                not in search_text
+            ):
                 skipped += 1
                 continue
 
@@ -514,7 +801,9 @@ async def import_group(
                 "lectures": [],
             }
 
-        item_id = f"tg-{abs(int(payload.chat_id))}-{msg.id}"
+        item_id = (
+            f"tg-{abs(int(payload.chat_id))}-{msg.id}"
+        )
 
         media_ref = {
             "provider": "telegram_mtproto",
@@ -524,17 +813,19 @@ async def import_group(
         }
 
         stream_url = (
-            f"/media/{payload.batch_id}/{payload.chat_id}/{msg.id}"
+            f"/media/{payload.batch_id}/"
+            f"{payload.chat_id}/{msg.id}"
         )
 
         caption = clean_title(msg.message)
+
         title = (
             caption.splitlines()[0][:160]
             if caption
             else meta["file_name"]
         )
 
-        # PDFs and HTML documents are stored in batch.notes.
+        # PDFs and HTML documents go into batch.notes.
         if meta["kind"] in ("pdf", "html"):
             entry = {
                 "id": item_id,
@@ -552,14 +843,18 @@ async def import_group(
 
             existing_index = next(
                 (
-                    i for i, old in enumerate(notes)
+                    i
+                    for i, old in enumerate(notes)
                     if (
                         old.get("id") == item_id
                         or (
-                            old.get("telegram", {}).get("chat_id")
-                            == str(payload.chat_id)
+                            old.get("telegram", {}).get(
+                                "chat_id"
+                            ) == str(payload.chat_id)
                             and str(
-                                old.get("telegram", {}).get("message_id")
+                                old.get("telegram", {}).get(
+                                    "message_id"
+                                )
                             ) == str(msg.id)
                         )
                     )
@@ -570,14 +865,16 @@ async def import_group(
             if existing_index is None:
                 notes.append(entry)
                 imported += 1
+
             else:
                 notes[existing_index] = {
                     **notes[existing_index],
                     **entry,
                 }
+
                 updated_count += 1
 
-        # Videos remain in their topic's chapter lectures.
+        # Videos go into chapter lectures.
         elif meta["kind"] == "video":
             entry = {
                 "id": item_id,
@@ -595,29 +892,41 @@ async def import_group(
             existing_location = None
 
             for old_chapter in chapter_map.values():
-                lectures = old_chapter.setdefault("lectures", [])
+                lectures = old_chapter.setdefault(
+                    "lectures",
+                    [],
+                )
 
                 for index, old in enumerate(lectures):
                     if (
                         old.get("id") == item_id
                         or (
-                            old.get("telegram", {}).get("chat_id")
-                            == str(payload.chat_id)
+                            old.get("telegram", {}).get(
+                                "chat_id"
+                            ) == str(payload.chat_id)
                             and str(
-                                old.get("telegram", {}).get("message_id")
+                                old.get("telegram", {}).get(
+                                    "message_id"
+                                )
                             ) == str(msg.id)
                         )
                     ):
-                        existing_location = (lectures, index)
+                        existing_location = (
+                            lectures,
+                            index,
+                        )
                         break
 
                 if existing_location:
                     break
 
-            target_lectures = chapter_map[subject]["lectures"]
+            target_lectures = chapter_map[subject][
+                "lectures"
+            ]
 
             if existing_location:
                 source_list, index = existing_location
+
                 old_entry = source_list[index]
 
                 if source_list is target_lectures:
@@ -625,6 +934,7 @@ async def import_group(
                         **old_entry,
                         **entry,
                     }
+
                 else:
                     source_list.pop(index)
                     target_lectures.append(entry)
@@ -646,7 +956,9 @@ async def import_group(
         "PATCH",
         "batches",
         headers,
-        {"id": f"eq.{payload.batch_id}"},
+        {
+            "id": f"eq.{payload.batch_id}",
+        },
         {
             "chapters": new_chapters,
             "notes": notes,
@@ -672,82 +984,72 @@ async def import_group(
     }
 
 
+# =========================================================
+# MEDIA TICKET CONFIGURATION
+# =========================================================
 
-MEDIA_TOKEN_TTL_SECONDS = 600  # 10 minutes
+MEDIA_TOKEN_TTL_SECONDS = 600
 MEDIA_TOKEN_TABLE = "leo_media_tokens"
 
 
-def _service_headers():
-    if not SUPABASE_URL or not SUPABASE_SERVICE_ROLE_KEY:
-        raise HTTPException(
-            503,
-            "LEO media authorization is not configured on the backend.",
-        )
-    return {
-        "apikey": SUPABASE_SERVICE_ROLE_KEY,
-        "Authorization": f"Bearer {SUPABASE_SERVICE_ROLE_KEY}",
-        "Content-Type": "application/json",
-    }
+# =========================================================
+# CHECK IMPORTED MEDIA
+# =========================================================
 
+def media_reference_exists(
+    batch,
+    chat_id,
+    msg_id,
+):
+    """
+    Only issue tickets for Telegram files
+    actually imported into this batch.
+    """
 
-async def service_db_request(method, table, params=None, body=None):
-    headers = _service_headers()
-    if method.upper() == "POST":
-        headers["Prefer"] = "return=minimal"
-    async with httpx.AsyncClient(timeout=25) as h:
-        response = await h.request(
-            method,
-            f"{SUPABASE_URL}/rest/v1/{table}",
-            headers=headers,
-            params=params,
-            json=body,
-        )
-    if response.status_code >= 400:
-    print(
-        f"LEO service database request failed: "
-        f"{method} {table} "
-        f"HTTP {response.status_code}: "
-        f"{response.text[:1000]}"
-    )
-    raise HTTPException(
-        503,
-        "Could not verify LEO media access. Please try again.",
-    )
-    if not response.content:
-        return []
-    try:
-        return response.json()
-    except Exception:
-        return []
-
-
-def media_reference_exists(batch, chat_id, msg_id):
-    """Only issue tickets for Telegram files actually imported into this batch."""
     target_chat = str(chat_id)
     target_message = str(msg_id)
 
     for chapter in batch.get("chapters") or []:
         for lecture in chapter.get("lectures") or []:
             telegram = lecture.get("telegram") or {}
+
             if (
                 str(telegram.get("chat_id")) == target_chat
-                and str(telegram.get("message_id")) == target_message
+                and str(
+                    telegram.get("message_id")
+                ) == target_message
             ):
                 return True
 
     for note in batch.get("notes") or []:
         telegram = note.get("telegram") or {}
+
         if (
             str(telegram.get("chat_id")) == target_chat
-            and str(telegram.get("message_id")) == target_message
+            and str(
+                telegram.get("message_id")
+            ) == target_message
         ):
             return True
 
     return False
 
 
-async def verify_batch_permission(user_id, batch_id, chat_id, msg_id):
-    """Recheck active account, active batch, grant, and imported media on every request."""
+# =========================================================
+# VERIFY BATCH PERMISSION
+# =========================================================
+
+async def verify_batch_permission(
+    user_id,
+    batch_id,
+    chat_id,
+    msg_id,
+):
+    """
+    Recheck active account, active batch, grant,
+    and imported media on every request.
+    """
+
     profiles = await service_db_request(
         "GET",
         "profiles",
@@ -757,10 +1059,18 @@ async def verify_batch_permission(user_id, batch_id, chat_id, msg_id):
             "limit": "1",
         },
     )
-    if not profiles or not profiles[0].get("is_active"):
-        raise HTTPException(403, "Active LEO account required")
+
+    if (
+        not profiles
+        or not profiles[0].get("is_active")
+    ):
+        raise HTTPException(
+            403,
+            "Active LEO account required",
+        )
 
     profile = profiles[0]
+
     batches = await service_db_request(
         "GET",
         "batches",
@@ -770,8 +1080,15 @@ async def verify_batch_permission(user_id, batch_id, chat_id, msg_id):
             "limit": "1",
         },
     )
-    if not batches or not batches[0].get("is_active"):
-        raise HTTPException(403, "Batch access denied")
+
+    if (
+        not batches
+        or not batches[0].get("is_active")
+    ):
+        raise HTTPException(
+            403,
+            "Batch access denied",
+        )
 
     if profile.get("role") != "admin":
         grants = await service_db_request(
@@ -784,26 +1101,56 @@ async def verify_batch_permission(user_id, batch_id, chat_id, msg_id):
                 "limit": "1",
             },
         )
+
         if not grants:
-            raise HTTPException(403, "You no longer have access to this batch")
+            raise HTTPException(
+                403,
+                "You no longer have access to this batch",
+            )
 
-    if not media_reference_exists(batches[0], chat_id, msg_id):
-        raise HTTPException(403, "This media is not part of the requested batch")
+    if not media_reference_exists(
+        batches[0],
+        chat_id,
+        msg_id,
+    ):
+        raise HTTPException(
+            403,
+            "This media is not part of the requested batch",
+        )
 
 
-def signed_token(batch_id, chat_id, msg_id, user_id, exp, token_id):
+# =========================================================
+# SIGNED MEDIA TOKENS
+# =========================================================
+
+def signed_token(
+    batch_id,
+    chat_id,
+    msg_id,
+    user_id,
+    exp,
+    token_id,
+):
     raw = (
-        f"{batch_id}|{chat_id}|{msg_id}|{user_id}|{exp}|{token_id}"
+        f"{batch_id}|{chat_id}|{msg_id}|{user_id}|"
+        f"{exp}|{token_id}"
     ).encode()
+
     sig = hmac.new(
         MEDIA_SIGNING_SECRET.encode(),
         raw,
         hashlib.sha256,
     ).digest()
-    return base64.urlsafe_b64encode(raw + b"|" + sig).decode().rstrip("=")
+
+    return base64.urlsafe_b64encode(
+        raw + b"|" + sig
+    ).decode().rstrip("=")
 
 
-def verify_token(token, allow_expired=False):
+def verify_token(
+    token,
+    allow_expired=False,
+):
     try:
         if not MEDIA_SIGNING_SECRET:
             raise ValueError("Signing secret missing")
@@ -811,12 +1158,14 @@ def verify_token(token, allow_expired=False):
         data = base64.urlsafe_b64decode(
             token + "=" * (-len(token) % 4)
         )
+
         if len(data) < 34:
             raise ValueError("Token too short")
 
         raw = data[:-33]
         separator = data[-33:-32]
         sig = data[-32:]
+
         if separator != b"|":
             raise ValueError("Invalid token format")
 
@@ -825,14 +1174,28 @@ def verify_token(token, allow_expired=False):
             raw,
             hashlib.sha256,
         ).digest()
-        if not hmac.compare_digest(sig, expected):
+
+        if not hmac.compare_digest(
+            sig,
+            expected,
+        ):
             raise ValueError("Invalid signature")
 
-        batch_id, chat_id, msg_id, user_id, exp, token_id = (
-            raw.decode().split("|")
-        )
+        (
+            batch_id,
+            chat_id,
+            msg_id,
+            user_id,
+            exp,
+            token_id,
+        ) = raw.decode().split("|")
+
         exp = int(exp)
-        if not allow_expired and exp <= int(time.time()):
+
+        if (
+            not allow_expired
+            and exp <= int(time.time())
+        ):
             raise ValueError("Expired token")
 
         return {
@@ -843,6 +1206,7 @@ def verify_token(token, allow_expired=False):
             "exp": exp,
             "token_id": token_id,
         }
+
     except Exception:
         raise HTTPException(
             401,
@@ -850,22 +1214,37 @@ def verify_token(token, allow_expired=False):
         )
 
 
+# =========================================================
+# VERIFY ACTIVE MEDIA TICKET
+# =========================================================
+
 async def verify_active_media_ticket(ticket):
     rows = await service_db_request(
         "GET",
         MEDIA_TOKEN_TABLE,
         {
             "id": f'eq.{ticket["token_id"]}',
-            "select": "id,user_id,batch_id,chat_id,message_id,expires_at,revoked_at",
+            "select": (
+                "id,user_id,batch_id,chat_id,"
+                "message_id,expires_at,revoked_at"
+            ),
             "limit": "1",
         },
     )
+
     if not rows:
-        raise HTTPException(401, "Media ticket is no longer valid")
+        raise HTTPException(
+            401,
+            "Media ticket is no longer valid",
+        )
 
     row = rows[0]
+
     if row.get("revoked_at") is not None:
-        raise HTTPException(401, "Media ticket has been revoked")
+        raise HTTPException(
+            401,
+            "Media ticket has been revoked",
+        )
 
     if (
         str(row.get("user_id")) != ticket["user_id"]
@@ -873,10 +1252,16 @@ async def verify_active_media_ticket(ticket):
         or str(row.get("chat_id")) != ticket["chat_id"]
         or str(row.get("message_id")) != str(ticket["msg_id"])
     ):
-        raise HTTPException(401, "Invalid media ticket")
+        raise HTTPException(
+            401,
+            "Invalid media ticket",
+        )
 
     if ticket["exp"] <= int(time.time()):
-        raise HTTPException(401, "Media ticket expired")
+        raise HTTPException(
+            401,
+            "Media ticket expired",
+        )
 
     await verify_batch_permission(
         ticket["user_id"],
@@ -886,7 +1271,13 @@ async def verify_active_media_ticket(ticket):
     )
 
 
-@app.get("/media-ticket/{batch_id}/{chat_id}/{msg_id}")
+# =========================================================
+# CREATE MEDIA TICKET
+# =========================================================
+
+@app.get(
+    "/media-ticket/{batch_id}/{chat_id}/{msg_id}"
+)
 async def media_ticket(
     batch_id: str,
     chat_id: str,
@@ -894,11 +1285,15 @@ async def media_ticket(
     request: Request,
     authorization: str = Header(default=""),
 ):
-    user, _profile, _headers = await identity(authorization)
+    user, _profile, _headers = await identity(
+        authorization
+    )
 
-    # Prevent minting tickets for arbitrary Telegram message IDs.
     await verify_batch_permission(
-        user["id"], batch_id, chat_id, msg_id
+        user["id"],
+        batch_id,
+        chat_id,
+        msg_id,
     )
 
     if not MEDIA_SIGNING_SECRET:
@@ -908,7 +1303,11 @@ async def media_ticket(
         )
 
     token_id = str(uuid.uuid4())
-    exp = int(time.time()) + MEDIA_TOKEN_TTL_SECONDS
+
+    exp = (
+        int(time.time())
+        + MEDIA_TOKEN_TTL_SECONDS
+    )
 
     token = signed_token(
         batch_id,
@@ -929,7 +1328,8 @@ async def media_ticket(
             "chat_id": str(chat_id),
             "message_id": msg_id,
             "expires_at": time.strftime(
-                "%Y-%m-%dT%H:%M:%SZ", time.gmtime(exp)
+                "%Y-%m-%dT%H:%M:%SZ",
+                time.gmtime(exp),
             ),
         },
     )
@@ -937,33 +1337,58 @@ async def media_ticket(
     return {
         "url": (
             f"{str(request.base_url).rstrip('/')}"
-            f"/media/{batch_id}/{chat_id}/{msg_id}?token={token}"
+            f"/media/{batch_id}/{chat_id}/{msg_id}"
+            f"?token={token}"
         ),
         "expires_at": exp,
         "expires_in": MEDIA_TOKEN_TTL_SECONDS,
     }
 
 
+# =========================================================
+# REVOKE MEDIA TICKET
+# =========================================================
+
 class RevokeMediaRequest(BaseModel):
     token: str
 
 
 @app.post("/media-revoke")
-async def revoke_media_ticket(payload: RevokeMediaRequest):
-    # Possession of a signed ticket permits revoking that ticket only.
-    # It does not grant access to any other user's tickets.
-    ticket = verify_token(payload.token, allow_expired=True)
+async def revoke_media_ticket(
+    payload: RevokeMediaRequest,
+):
+    ticket = verify_token(
+        payload.token,
+        allow_expired=True,
+    )
 
     await service_db_request(
         "PATCH",
         MEDIA_TOKEN_TABLE,
-        {"id": f'eq.{ticket["token_id"]}', "revoked_at": "is.null"},
-        {"revoked_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())},
+        {
+            "id": f'eq.{ticket["token_id"]}',
+            "revoked_at": "is.null",
+        },
+        {
+            "revoked_at": time.strftime(
+                "%Y-%m-%dT%H:%M:%SZ",
+                time.gmtime(),
+            ),
+        },
     )
-    return {"ok": True}
+
+    return {
+        "ok": True,
+    }
 
 
-@app.get("/media/{batch_id}/{chat_id}/{msg_id}")
+# =========================================================
+# TELEGRAM MEDIA STREAMING
+# =========================================================
+
+@app.get(
+    "/media/{batch_id}/{chat_id}/{msg_id}"
+)
 async def stream_media(
     batch_id: str,
     chat_id: str,
@@ -974,30 +1399,53 @@ async def stream_media(
     require_telegram()
 
     ticket = verify_token(token)
+
     if (
         ticket["batch_id"] != batch_id
         or ticket["chat_id"] != chat_id
         or ticket["msg_id"] != msg_id
     ):
-        raise HTTPException(403, "Invalid media ticket")
+        raise HTTPException(
+            403,
+            "Invalid media ticket",
+        )
 
-    # This runs for every initial, seek, and Range request.
+    # Recheck permissions for every initial, seek and Range request.
     await verify_active_media_ticket(ticket)
 
     try:
-        entity = await client.get_entity(int(chat_id))
-        msg = await client.get_messages(entity, ids=msg_id)
+        entity = await client.get_entity(
+            int(chat_id)
+        )
+
+        msg = await client.get_messages(
+            entity,
+            ids=msg_id,
+        )
 
         if not msg or not msg.media:
-            raise HTTPException(404, "Telegram media not found")
+            raise HTTPException(
+                404,
+                "Telegram media not found",
+            )
 
-        doc = getattr(msg.media, "document", None)
+        doc = getattr(
+            msg.media,
+            "document",
+            None,
+        )
+
         if not doc:
-            raise HTTPException(404, "Telegram document not found")
+            raise HTTPException(
+                404,
+                "Telegram document not found",
+            )
 
         meta = file_meta(msg)
+
         if meta:
             mime = meta["mime_type"]
+
         else:
             mime = (
                 getattr(doc, "mime_type", None)
@@ -1005,12 +1453,17 @@ async def stream_media(
             )
 
         size = getattr(doc, "size", 0) or 0
+
         if size <= 0:
-            raise HTTPException(416, "Invalid or empty media file")
+            raise HTTPException(
+                416,
+                "Invalid or empty media file",
+            )
 
         start = 0
         end = size - 1
         status = 200
+
         range_header = request.headers.get("range")
 
         if range_header:
@@ -1018,23 +1471,55 @@ async def stream_media(
                 r"bytes=(\d*)-(\d*)",
                 range_header.strip(),
             )
-            if not match or (not match.group(1) and not match.group(2)):
-                raise HTTPException(416, "Invalid byte range")
+
+            if (
+                not match
+                or (
+                    not match.group(1)
+                    and not match.group(2)
+                )
+            ):
+                raise HTTPException(
+                    416,
+                    "Invalid byte range",
+                )
 
             if match.group(1):
                 start = int(match.group(1))
-            if match.group(2):
-                end = min(int(match.group(2)), size - 1)
 
-            if not match.group(1) and match.group(2):
-                suffix_length = int(match.group(2))
+            if match.group(2):
+                end = min(
+                    int(match.group(2)),
+                    size - 1,
+                )
+
+            # Suffix range, for example bytes=-500.
+            if (
+                not match.group(1)
+                and match.group(2)
+            ):
+                suffix_length = int(
+                    match.group(2)
+                )
+
                 if suffix_length <= 0:
-                    raise HTTPException(416, "Invalid byte range")
-                start = max(0, size - suffix_length)
+                    raise HTTPException(
+                        416,
+                        "Invalid byte range",
+                    )
+
+                start = max(
+                    0,
+                    size - suffix_length,
+                )
+
                 end = size - 1
 
             if start > end or start >= size:
-                raise HTTPException(416, "Range not satisfiable")
+                raise HTTPException(
+                    416,
+                    "Range not satisfiable",
+                )
 
             status = 206
 
@@ -1042,6 +1527,7 @@ async def stream_media(
 
         async def body():
             sent = 0
+
             async for chunk in client.iter_download(
                 msg.media,
                 offset=start,
@@ -1050,12 +1536,18 @@ async def stream_media(
             ):
                 if not chunk:
                     break
+
                 remaining = length - sent
+
                 if remaining <= 0:
                     break
+
                 chunk = chunk[:remaining]
+
                 sent += len(chunk)
+
                 yield chunk
+
                 if sent >= length:
                     break
 
@@ -1067,6 +1559,7 @@ async def stream_media(
             "Pragma": "no-cache",
             "X-Content-Type-Options": "nosniff",
         }
+
         if status == 206:
             response_headers["Content-Range"] = (
                 f"bytes {start}-{end}/{size}"
@@ -1081,8 +1574,13 @@ async def stream_media(
 
     except HTTPException:
         raise
+
     except Exception as exc:
-        print("Telegram media stream failed:", type(exc).__name__)
+        print(
+            "Telegram media stream failed:",
+            type(exc).__name__,
+        )
+
         raise HTTPException(
             502,
             "Telegram media could not be streamed. Please retry.",
