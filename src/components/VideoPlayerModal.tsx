@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { CourseFolder, Lecture } from '../types';
 import {
@@ -56,63 +56,131 @@ export const VideoPlayerModal = ({
   const [streamUrl, setStreamUrl] = useState('');
   const [streamError, setStreamError] = useState('');
 
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const activeTokenRef = useRef('');
+  const restorePlaybackRef = useRef<{ time: number; playing: boolean } | null>(null);
+
   useEffect(() => {
     let live = true;
+    let refreshTimer: number | undefined;
+    let authSubscription: { unsubscribe: () => void } | undefined;
+
+    const gateway = (import.meta.env.VITE_LEO_GATEWAY_URL || '').replace(/\/$/, '');
+    const raw = lecture?.videoUrl || '';
 
     setStreamUrl('');
     setStreamError('');
 
-    const raw = lecture?.videoUrl || '';
+    const revokeToken = async (token: string) => {
+      if (!gateway || !token) return;
+      try {
+        await fetch(`${gateway}/media-revoke`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token }),
+          keepalive: true,
+        });
+      } catch {
+        // The ticket remains short-lived if the browser is offline.
+      }
+    };
 
     if (!raw.startsWith('/media/')) {
       setStreamUrl(raw);
-      return;
+      return () => {
+        live = false;
+      };
     }
 
-    const gateway = (import.meta.env.VITE_LEO_GATEWAY_URL || '').replace(/\/$/, '');
     const parts = raw.split('/').filter(Boolean);
-
     if (!gateway || parts.length !== 4) {
       setStreamError('Telegram streaming gateway is not configured.');
-      return;
+      return () => {
+        live = false;
+      };
     }
 
-    (async () => {
-      try {
-        const { data } = await supabase.auth.getSession();
+    const issueTicket = async (preservePlayback = false) => {
+      const video = videoRef.current;
+      if (preservePlayback && video) {
+        restorePlaybackRef.current = {
+          time: video.currentTime,
+          playing: !video.paused,
+        };
+      }
 
-        const response = await fetch(
-          `${gateway}/media-ticket/${parts[1]}/${parts[2]}/${parts[3]}`,
-          {
-            headers: {
-              Authorization: `Bearer ${data.session?.access_token || ''}`,
-            },
-          }
-        );
+      const { data } = await supabase.auth.getSession();
+      const accessToken = data.session?.access_token;
+      if (!accessToken) {
+        throw new Error('Please sign in again to watch this lecture.');
+      }
 
-        const result = await response.json();
+      const response = await fetch(
+        `${gateway}/media-ticket/${parts[1]}/${parts[2]}/${parts[3]}`,
+        { headers: { Authorization: `Bearer ${accessToken}` } }
+      );
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(result.detail || 'Could not authorise this lecture.');
+      }
 
-        if (!response.ok) {
-          throw new Error(result.detail || 'Could not authorise this lecture.');
-        }
+      if (!live) {
+        const unusedToken = new URL(result.url).searchParams.get('token') || '';
+        await revokeToken(unusedToken);
+        return;
+      }
 
-        if (live) {
-          setStreamUrl(result.url);
-        }
-      } catch (e) {
+      const newToken = new URL(result.url).searchParams.get('token') || '';
+      if (!newToken) {
+        throw new Error('The media gateway returned an invalid ticket.');
+      }
+
+      const previousToken = activeTokenRef.current;
+      activeTokenRef.current = newToken;
+      setStreamUrl(result.url);
+
+      if (previousToken && previousToken !== newToken) {
+        void revokeToken(previousToken);
+      }
+    };
+
+    void issueTicket().catch(error => {
+      if (live) {
+        setStreamError(error instanceof Error ? error.message : 'Stream failed.');
+      }
+    });
+
+    // Renew before the 10-minute ticket expires and restore playback position.
+    refreshTimer = window.setInterval(() => {
+      void issueTicket(true).catch(error => {
         if (live) {
           setStreamError(
-            e instanceof Error ? e.message : 'Stream failed.'
+            error instanceof Error ? error.message : 'Could not refresh media access.'
           );
         }
+      });
+    }, 8 * 60 * 1000);
+
+    const { data: authListener } = supabase.auth.onAuthStateChange(event => {
+      if (event === 'SIGNED_OUT') {
+        const token = activeTokenRef.current;
+        activeTokenRef.current = '';
+        setStreamUrl('');
+        setStreamError('Your session ended. Please sign in again.');
+        void revokeToken(token);
       }
-    })();
+    });
+    authSubscription = authListener.subscription;
 
     return () => {
       live = false;
+      if (refreshTimer !== undefined) window.clearInterval(refreshTimer);
+      authSubscription?.unsubscribe();
+      const token = activeTokenRef.current;
+      activeTokenRef.current = '';
+      void revokeToken(token);
     };
   }, [lecture?.id, lecture?.videoUrl]);
-
   if (!lecture || !folder) return null;
 
   // Identify the selected Telegram subject/topic.
@@ -209,6 +277,7 @@ export const VideoPlayerModal = ({
               {streamUrl ? (
                 <video
                   key={streamUrl}
+                  ref={videoRef}
                   src={streamUrl}
                   controls
                   controlsList="nodownload noremoteplayback"
@@ -218,6 +287,21 @@ export const VideoPlayerModal = ({
                   autoPlay
                   playsInline
                   className="h-full w-full object-contain"
+                  onLoadedMetadata={event => {
+                    const restore = restorePlaybackRef.current;
+                    if (restore) {
+                      restorePlaybackRef.current = null;
+                      try {
+                        event.currentTarget.currentTime = restore.time;
+                      } catch {
+                        // Ignore a seek position outside the refreshed media range.
+                      }
+                      event.currentTarget.playbackRate = playbackSpeed;
+                      if (restore.playing) event.currentTarget.play().catch(() => {});
+                    } else {
+                      event.currentTarget.playbackRate = playbackSpeed;
+                    }
+                  }}
                   onPlay={event => {
                     event.currentTarget.playbackRate = playbackSpeed;
                     setIsPlaying(true);
