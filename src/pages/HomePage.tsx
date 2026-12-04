@@ -32,20 +32,13 @@ export const HomePage = ({
   // These values recalculate automatically whenever the courses prop changes.
   const totalCourses = courses.length;
 
-  const totalVideoLectures = courses.reduce(
-    (batchTotal, course) =>
-      batchTotal +
-      (course.chapters || []).reduce(
-        (chapterTotal, chapter) =>
-          chapterTotal + (chapter.lectures || []).length,
-        0
-      ),
+    const totalVideoLectures = courses.reduce(
+    (sum, course) => sum + (course.totalLectures || 0),
     0
   );
 
-  // In this project, CourseFolder.notes contains the PDF dossier records.
   const totalPdfDossiers = courses.reduce(
-    (batchTotal, course) => batchTotal + (course.notes || []).length,
+    (sum, course) => sum + (course.totalNotes || 0),
     0
   );
 
