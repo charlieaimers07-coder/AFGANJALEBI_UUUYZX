@@ -19,6 +19,9 @@ import { Loader2, ShieldCheck } from 'lucide-react';
 import { AdminPage } from './pages/AdminPage';
 import { supabase } from './lib/supabase';
 import WelcomePopup from './components/WelcomePopup';
+import { PaymentPortal } from './components/PaymentPortal';
+import { SecurityBlockNotice } from './components/SecurityBlockNotice';
+import { MyPurchasedBatches } from './components/MyPurchasedBatches';
 
 const AUTO_REFRESH_INTERVAL = 2 * 60 * 1000;
 
@@ -84,11 +87,14 @@ export default function App() {
   const [catalogue, setCatalogue] = useState<CourseFolder[] | null>(null);
   const [worlds, setWorlds] = useState<World[]>([]);
   const [batchAccessIds, setBatchAccessIds] = useState<string[]>([]);
+  const [purchasedBatchRows, setPurchasedBatchRows] = useState<Array<{ batch_id: string; expires_at: string | null; granted_at: string | null }>>([]);
+  const [showPurchasedBatches, setShowPurchasedBatches] = useState(false);
   const [batchContent, setBatchContent] = useState<
     Record<string, { chapters: any[]; notes: any[] }>
   >({});
   const [contentLoading, setContentLoading] = useState(false);
   const [contentError, setContentError] = useState('');
+  const [securityBlockedUntil, setSecurityBlockedUntil] = useState<string | null>(null);
 
   // Route parsing
   const [, section, a, b] = path.split('/');
@@ -176,6 +182,7 @@ export default function App() {
       setCatalogue([]);
       setWorlds([]);
       setBatchAccessIds([]);
+      setPurchasedBatchRows([]);
       setBatchContent({});
       return;
     }
@@ -205,7 +212,7 @@ export default function App() {
               } as any)
             : supabase
                 .from('student_batch_access')
-                .select('batch_id'),
+                .select('batch_id,expires_at,granted_at'),
         ]);
 
       if (!alive) return;
@@ -285,12 +292,18 @@ export default function App() {
 
       setWorlds(mappedWorlds);
 
+      const accessRows = profile.role === 'admin' ? [] : (accessResult.data || []);
+      setPurchasedBatchRows(accessRows.map((row: any) => ({
+        batch_id: row.batch_id,
+        expires_at: row.expires_at || null,
+        granted_at: row.granted_at || null,
+      })));
       setBatchAccessIds(
         profile.role === 'admin'
           ? mappedCourses.map((c) => c.id)
-          : (accessResult.data || []).map(
-              (row: any) => row.batch_id
-            )
+          : accessRows
+              .filter((row: any) => !row.expires_at || new Date(row.expires_at).getTime() > Date.now())
+              .map((row: any) => row.batch_id)
       );
 
       setBatchContent({});
@@ -356,6 +369,43 @@ export default function App() {
       (profile?.role === 'admin' ||
         batchAccessIds.includes(folder.id))
   );
+
+  const checkSecurityBlock = async (): Promise<boolean> => {
+    if (profile?.role === 'admin') return false;
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
+      const api = (import.meta.env.VITE_LEO_GATEWAY_URL || '').replace(/\/$/, '');
+      if (!token || !api) return false;
+      const response = await fetch(`${api}/security/status`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!response.ok) return false;
+      const result = await response.json();
+      if (result.blocked && result.blocked_until) {
+        setSecurityBlockedUntil(result.blocked_until);
+        return true;
+      }
+      setSecurityBlockedUntil(null);
+      return false;
+    } catch (error) {
+      console.error('Could not check temporary security block:', error);
+      return false;
+    }
+  };
+
+  useEffect(() => {
+    if (!user || profile?.role === 'admin' || !['watch', 'notes'].includes(section || '')) {
+      setSecurityBlockedUntil(null);
+      return;
+    }
+    let alive = true;
+    void (async () => {
+      const blocked = await checkSecurityBlock();
+      if (!alive || !blocked) return;
+    })();
+    return () => { alive = false; };
+  }, [user?.id, profile?.role, section, a, b]);
 
   const activeFolder = folder
     ? {
@@ -548,6 +598,8 @@ export default function App() {
           }
           showSearch={showFolderSearch}
           onCloseSearch={closeFolderSearch}
+          purchasedBatchesCount={purchasedBatchRows.length}
+          onOpenPurchasedBatches={() => setShowPurchasedBatches(true)}
         />
 
         <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pb-6">
@@ -592,50 +644,14 @@ export default function App() {
             </div>
           )}
 
-          {/* Batch access denied */}
-          {isBatchRoute &&
-            folder &&
-            !hasBatchAccess && (
-              <div className="page-in mx-auto max-w-2xl py-20 text-center">
-                <div className="rounded-2xl border border-amber-500/30 bg-[var(--leo-surface)]/90 p-8 shadow-2xl">
-                  <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full border border-amber-500/30 bg-amber-500/10 text-amber-300">
-                    <ShieldCheck className="h-7 w-7" />
-                  </div>
-
-                  <p className="font-mono text-[11px] tracking-[0.25em] text-amber-400">
-                    LEO BATCH ACCESS
-                  </p>
-
-                  <h2 className="mt-2 font-cinzel text-2xl font-bold text-white">
-                    {folder.title}
-                  </h2>
-
-                  <p className="mx-auto mt-3 max-w-md text-sm leading-6 text-zinc-300">
-                    This batch is available in the course
-                    catalogue. Lectures and PDF materials
-                    are currently locked and will become
-                    available when an administrator enables
-                    your batch access.
-                  </p>
-
-                  <div className="mt-6 inline-flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-950/40 px-4 py-2 text-xs font-mono text-amber-300">
-                    <ShieldCheck className="h-4 w-4" />
-                    ACCESS NOT GRANTED
-                  </div>
-
-                  <div className="mt-7">
-                    <button
-                      onClick={() =>
-                        navigate(`/world/${folder.category}`)
-                      }
-                      className="rounded-lg border border-zinc-700 px-4 py-2 text-sm text-zinc-200 hover:border-amber-500/50"
-                    >
-                      Back to batches
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
+          {/* Locked batch: show the purchase portal with plans matching this batch only. */}
+          {isBatchRoute && folder && !hasBatchAccess && (
+            <PaymentPortal
+              folder={folder}
+              userId={user.id}
+              onClose={() => navigate(`/world/${folder.category}`)}
+            />
+          )}
 
           {/* Content loading */}
           {isBatchRoute &&
@@ -711,12 +727,14 @@ export default function App() {
                       `/world/${activeFolder.category}`
                     )
                   }
-                  onPlayLecture={(lec, f) =>
-                    navigate(`/watch/${f.id}/${lec.id}`)
-                  }
-                  onOpenPdf={(n, f) =>
-                    navigate(`/notes/${f.id}/${n.id}`)
-                  }
+                  onPlayLecture={async (lec, f) => {
+                    if (await checkSecurityBlock()) return;
+                    navigate(`/watch/${f.id}/${lec.id}`);
+                  }}
+                  onOpenPdf={async (n, f) => {
+                    if (await checkSecurityBlock()) return;
+                    navigate(`/notes/${f.id}/${n.id}`);
+                  }}
                   completedLectureIds={completedLectureIds}
                   onToggleCompleteLecture={toggleComplete}
                 />
@@ -727,10 +745,20 @@ export default function App() {
         <Footer />
       </div>
 
+      {securityBlockedUntil && (
+        <SecurityBlockNotice
+          blockedUntil={securityBlockedUntil}
+          onClose={() => {
+            setSecurityBlockedUntil(null);
+            if (folder) navigate(`/batch/${folder.id}`);
+          }}
+        />
+      )}
+
       {/* Video Player */}
       <VideoPlayerModal
         lecture={lecture}
-        folder={hasBatchAccess ? activeFolder : null}
+        folder={hasBatchAccess && !securityBlockedUntil ? activeFolder : null}
         onClose={() =>
           folder && navigate(`/batch/${folder.id}`)
         }
@@ -758,7 +786,7 @@ export default function App() {
       {/* PDF Viewer */}
       <PdfViewerModal
         note={note}
-        folder={hasBatchAccess ? activeFolder : null}
+        folder={hasBatchAccess && !securityBlockedUntil ? activeFolder : null}
         onClose={() =>
           folder && navigate(`/batch/${folder.id}`)
         }
@@ -777,6 +805,15 @@ export default function App() {
         }}
         onRemoveBookmark={toggleBookmark}
       />
+
+      {/* Purchased batch details */}
+      {showPurchasedBatches && (
+        <MyPurchasedBatches
+          rows={purchasedBatchRows}
+          courses={availableCourses}
+          onClose={() => setShowPurchasedBatches(false)}
+        />
+      )}
 
       {/* Welcome popup */}
       {showWelcome && <WelcomePopup onClose={closeWelcome} />}
