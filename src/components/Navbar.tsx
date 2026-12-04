@@ -1,4 +1,4 @@
-
+import { useState, useEffect, useRef } from 'react';
 import {
   Search,
   Bookmark,
@@ -8,13 +8,38 @@ import {
   LogOut,
   ShieldCheck,
   X,
+  Headset,
   Send,
+  MessageCircle,
+  Mail,
+  ExternalLink,
 } from 'lucide-react';
 
 import { useAuth } from '../context/AuthContext';
 import { useLiveClock } from '../hooks/useLiveClock';
 import { playClickSound } from '../utils/audioFeedback';
 import { ThemeSwitcher } from './ThemeSwitcher';
+
+const CONTACT_OPTIONS = [
+  {
+    label: 'Telegram',
+    desc: 'Fastest reply here',
+    href: 'https://t.me/LeooSupportbot',
+    icon: Send,
+  },
+  {
+    label: 'WhatsApp',
+    desc: 'Chat with admin',
+    href: 'https://wa.me/911234567890',
+    icon: MessageCircle,
+  },
+  {
+    label: 'Email',
+    desc: 'admin@example.com',
+    href: 'admin@example.com',
+    icon: Mail,
+  },
+];
 
 interface NavbarProps {
   searchQuery: string;
@@ -39,6 +64,29 @@ export const Navbar = ({
 }: NavbarProps) => {
   const { time } = useLiveClock();
   const { signOut, profile } = useAuth();
+
+    const [showContact, setShowContact] = useState(false);
+  const contactRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!showContact) return;
+
+    const onClickOutside = (e: MouseEvent) => {
+      if (contactRef.current && !contactRef.current.contains(e.target as Node)) {
+        setShowContact(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowContact(false);
+    };
+
+    document.addEventListener('mousedown', onClickOutside);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onClickOutside);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [showContact]);
 
   return (
     <header className="sticky top-0 z-40 w-full border-b border-orange-950/60 bg-[var(--leo-bg)]/90 backdrop-blur-xl">
@@ -152,20 +200,69 @@ export const Navbar = ({
               <ShieldCheck className="w-4 h-4" />
             </button>
           )}
+          
+          {/* Contact Admin */}
+          <div className="relative" ref={contactRef}>
+            <button
+              onClick={() => {
+                playClickSound();
+                setShowContact((v) => !v);
+              }}
+              className={`flex items-center gap-1.5 p-2 sm:px-3 rounded-lg border bg-zinc-950/80 transition-colors font-mono text-xs ${
+                showContact
+                  ? 'border-orange-500/70 text-amber-300'
+                  : 'border-orange-900/40 text-zinc-400 hover:text-amber-300 hover:border-orange-600/50'
+              }`}
+              title="Contact Admin"
+              aria-label="Contact Admin"
+              aria-expanded={showContact}
+            >
+              <Headset className="w-4 h-4" />
+              <span className="hidden sm:inline">Contact Admin</span>
+            </button>
 
-                    {/* Contact Admin */}
-          <a
-            href="https://t.me/LeooSupportbot"
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() => playClickSound()}
-            className="flex items-center gap-1.5 p-2 sm:px-3 rounded-lg border border-orange-900/40 bg-zinc-950/80 text-zinc-400 hover:text-amber-300 hover:border-orange-600/50 transition-colors font-mono text-xs"
-            title="Contact Admin"
-            aria-label="Contact Admin"
-          >
-            <Send className="w-4 h-4" />
-            <span className="hidden sm:inline">Contact Admin</span>
-          </a>
+            {showContact && (
+              <div className="absolute right-0 top-full mt-2 w-64 max-w-[85vw] z-50 rounded-xl border border-orange-900/50 bg-zinc-950 p-2 shadow-[0_8px_30px_rgba(0,0,0,0.5)] animate-in fade-in slide-in-from-top-1 duration-150">
+                <div className="flex items-center justify-between px-2 pt-1 pb-2">
+                  <span className="font-mono text-[10px] tracking-widest text-amber-400">
+                    CONTACT ADMIN
+                  </span>
+                  <button
+                    onClick={() => setShowContact(false)}
+                    aria-label="Close"
+                    className="text-zinc-500 hover:text-white"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  {CONTACT_OPTIONS.map(({ label, desc, href, icon: Icon }) => (
+                    <a
+                      key={label}
+                      href={href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => {
+                        playClickSound();
+                        setShowContact(false);
+                      }}
+                      className="group flex items-center gap-2.5 rounded-lg px-2.5 py-2 hover:bg-orange-950/40 transition-colors"
+                    >
+                      <span className="flex h-8 w-8 items-center justify-center rounded-md bg-orange-500/15 text-amber-400">
+                        <Icon className="w-4 h-4" />
+                      </span>
+                      <span className="flex-1 min-w-0">
+                        <span className="block text-xs font-semibold text-white">{label}</span>
+                        <span className="block text-[10px] font-mono text-zinc-400 truncate">{desc}</span>
+                      </span>
+                      <ExternalLink className="w-3 h-3 text-zinc-600 group-hover:text-amber-300" />
+                    </a>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
           
           {/* Sign Out */}
           <button
