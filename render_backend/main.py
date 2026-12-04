@@ -37,7 +37,10 @@ TG_SESSION = os.getenv("TELEGRAM_SESSION", "")
 
 SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
 SUPABASE_ANON_KEY = os.getenv("SUPABASE_ANON_KEY", "")
-SUPABASE_SERVICE_ROLE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
+SUPABASE_SERVICE_ROLE_KEY = (
+    os.getenv("SUPABASE_SECRET_KEY")
+    or os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
+)
 MEDIA_SIGNING_SECRET = os.getenv("MEDIA_SIGNING_SECRET", "")
 
 client: Optional[TelegramClient] = None
@@ -700,14 +703,16 @@ async def service_db_request(method, table, params=None, body=None):
             json=body,
         )
     if response.status_code >= 400:
-        print(
-            f"LEO service database request failed: "
-            f"{method} {table} {response.status_code}"
-        )
-        raise HTTPException(
-            503,
-            "Could not verify LEO media access. Please try again.",
-        )
+    print(
+        f"LEO service database request failed: "
+        f"{method} {table} "
+        f"HTTP {response.status_code}: "
+        f"{response.text[:1000]}"
+    )
+    raise HTTPException(
+        503,
+        "Could not verify LEO media access. Please try again.",
+    )
     if not response.content:
         return []
     try:
