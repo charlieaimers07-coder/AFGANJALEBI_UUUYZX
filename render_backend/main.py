@@ -463,6 +463,42 @@ async def report_security_event(
 
 
 # =========================================================
+# TEMPORARY SECURITY BLOCK STATUS (student-facing countdown)
+# =========================================================
+
+@app.get("/security/status")
+async def security_status(authorization: str = Header(default="")):
+    user, profile, _headers = await identity(
+        authorization,
+        enforce_security=False,
+    )
+    if profile.get("role") == "admin":
+        return {"blocked": False, "blocked_until": None, "role": "admin"}
+
+    rows = await service_db_request(
+        "GET",
+        "leo_security_status",
+        {
+            "user_id": f"eq.{user['id']}",
+            "select": "blocked_until",
+            "limit": "1",
+        },
+    )
+    blocked_until = rows[0].get("blocked_until") if rows else None
+    if not blocked_until:
+        return {"blocked": False, "blocked_until": None}
+    try:
+        expiry = datetime.fromisoformat(blocked_until.replace("Z", "+00:00"))
+        active = expiry > datetime.now(timezone.utc)
+    except ValueError:
+        active = False
+    return {
+        "blocked": active,
+        "blocked_until": blocked_until if active else None,
+    }
+
+
+# =========================================================
 # DELETE AUTH USER
 # =========================================================
 
@@ -1220,7 +1256,7 @@ async def verify_batch_permission(
             {
                 "batch_id": f"eq.{batch_id}",
                 "student_id": f"eq.{user_id}",
-                "select": "id",
+                "select": "id,expires_at",
                 "limit": "1",
             },
         )
@@ -1230,6 +1266,14 @@ async def verify_batch_permission(
                 403,
                 "You no longer have access to this batch",
             )
+        expiry_value = grants[0].get("expires_at")
+        if expiry_value:
+            try:
+                expiry = datetime.fromisoformat(expiry_value.replace("Z", "+00:00"))
+                if expiry <= datetime.now(timezone.utc):
+                    raise HTTPException(403, "Your access to this batch has expired.")
+            except ValueError:
+                raise HTTPException(403, "Could not verify this batch access expiry.")
 
     if not media_reference_exists(
         batches[0],
