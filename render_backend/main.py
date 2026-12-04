@@ -4,6 +4,7 @@ import time
 import hmac
 import hashlib
 import base64
+import uuid
 from typing import Optional
 
 import httpx
@@ -668,59 +669,216 @@ async def import_group(
     }
 
 
-def signed_token(batch_id, chat_id, msg_id, user_id, exp):
-    raw = f"{batch_id}|{chat_id}|{msg_id}|{user_id}|{exp}".encode()
 
+MEDIA_TOKEN_TTL_SECONDS = 600  # 10 minutes
+MEDIA_TOKEN_TABLE = "leo_media_tokens"
+
+
+def _service_headers():
+    if not SUPABASE_URL or not SUPABASE_SERVICE_ROLE_KEY:
+        raise HTTPException(
+            503,
+            "LEO media authorization is not configured on the backend.",
+        )
+    return {
+        "apikey": SUPABASE_SERVICE_ROLE_KEY,
+        "Authorization": f"Bearer {SUPABASE_SERVICE_ROLE_KEY}",
+        "Content-Type": "application/json",
+    }
+
+
+async def service_db_request(method, table, params=None, body=None):
+    headers = _service_headers()
+    if method.upper() == "POST":
+        headers["Prefer"] = "return=minimal"
+    async with httpx.AsyncClient(timeout=25) as h:
+        response = await h.request(
+            method,
+            f"{SUPABASE_URL}/rest/v1/{table}",
+            headers=headers,
+            params=params,
+            json=body,
+        )
+    if response.status_code >= 400:
+        print(
+            f"LEO service database request failed: "
+            f"{method} {table} {response.status_code}"
+        )
+        raise HTTPException(
+            503,
+            "Could not verify LEO media access. Please try again.",
+        )
+    if not response.content:
+        return []
+    try:
+        return response.json()
+    except Exception:
+        return []
+
+
+def media_reference_exists(batch, chat_id, msg_id):
+    """Only issue tickets for Telegram files actually imported into this batch."""
+    target_chat = str(chat_id)
+    target_message = str(msg_id)
+
+    for chapter in batch.get("chapters") or []:
+        for lecture in chapter.get("lectures") or []:
+            telegram = lecture.get("telegram") or {}
+            if (
+                str(telegram.get("chat_id")) == target_chat
+                and str(telegram.get("message_id")) == target_message
+            ):
+                return True
+
+    for note in batch.get("notes") or []:
+        telegram = note.get("telegram") or {}
+        if (
+            str(telegram.get("chat_id")) == target_chat
+            and str(telegram.get("message_id")) == target_message
+        ):
+            return True
+
+    return False
+
+
+async def verify_batch_permission(user_id, batch_id, chat_id, msg_id):
+    """Recheck active account, active batch, grant, and imported media on every request."""
+    profiles = await service_db_request(
+        "GET",
+        "profiles",
+        {
+            "id": f"eq.{user_id}",
+            "select": "id,role,is_active",
+            "limit": "1",
+        },
+    )
+    if not profiles or not profiles[0].get("is_active"):
+        raise HTTPException(403, "Active LEO account required")
+
+    profile = profiles[0]
+    batches = await service_db_request(
+        "GET",
+        "batches",
+        {
+            "id": f"eq.{batch_id}",
+            "select": "id,is_active,chapters,notes",
+            "limit": "1",
+        },
+    )
+    if not batches or not batches[0].get("is_active"):
+        raise HTTPException(403, "Batch access denied")
+
+    if profile.get("role") != "admin":
+        grants = await service_db_request(
+            "GET",
+            "student_batch_access",
+            {
+                "batch_id": f"eq.{batch_id}",
+                "student_id": f"eq.{user_id}",
+                "select": "id",
+                "limit": "1",
+            },
+        )
+        if not grants:
+            raise HTTPException(403, "You no longer have access to this batch")
+
+    if not media_reference_exists(batches[0], chat_id, msg_id):
+        raise HTTPException(403, "This media is not part of the requested batch")
+
+
+def signed_token(batch_id, chat_id, msg_id, user_id, exp, token_id):
+    raw = (
+        f"{batch_id}|{chat_id}|{msg_id}|{user_id}|{exp}|{token_id}"
+    ).encode()
     sig = hmac.new(
         MEDIA_SIGNING_SECRET.encode(),
         raw,
         hashlib.sha256,
     ).digest()
-
-    return base64.urlsafe_b64encode(
-        raw + b"|" + sig
-    ).decode().rstrip("=")
+    return base64.urlsafe_b64encode(raw + b"|" + sig).decode().rstrip("=")
 
 
-def verify_token(token):
+def verify_token(token, allow_expired=False):
     try:
+        if not MEDIA_SIGNING_SECRET:
+            raise ValueError("Signing secret missing")
+
         data = base64.urlsafe_b64decode(
             token + "=" * (-len(token) % 4)
         )
-
         if len(data) < 34:
-            raise ValueError()
+            raise ValueError("Token too short")
 
         raw = data[:-33]
         separator = data[-33:-32]
         sig = data[-32:]
-
         if separator != b"|":
-            raise ValueError()
+            raise ValueError("Invalid token format")
 
         expected = hmac.new(
             MEDIA_SIGNING_SECRET.encode(),
             raw,
             hashlib.sha256,
         ).digest()
-
         if not hmac.compare_digest(sig, expected):
-            raise ValueError()
+            raise ValueError("Invalid signature")
 
-        batch_id, chat_id, msg_id, user_id, exp = (
+        batch_id, chat_id, msg_id, user_id, exp, token_id = (
             raw.decode().split("|")
         )
+        exp = int(exp)
+        if not allow_expired and exp <= int(time.time()):
+            raise ValueError("Expired token")
 
-        if int(exp) < int(time.time()):
-            raise ValueError()
-
-        return batch_id, chat_id, int(msg_id), user_id
-
+        return {
+            "batch_id": batch_id,
+            "chat_id": chat_id,
+            "msg_id": int(msg_id),
+            "user_id": user_id,
+            "exp": exp,
+            "token_id": token_id,
+        }
     except Exception:
         raise HTTPException(
             401,
-            "Media link expired. Reopen the lecture to refresh it.",
+            "Media link expired or invalid. Reopen the lecture to refresh it.",
         )
+
+
+async def verify_active_media_ticket(ticket):
+    rows = await service_db_request(
+        "GET",
+        MEDIA_TOKEN_TABLE,
+        {
+            "id": f'eq.{ticket["token_id"]}',
+            "select": "id,user_id,batch_id,chat_id,message_id,expires_at,revoked_at",
+            "limit": "1",
+        },
+    )
+    if not rows:
+        raise HTTPException(401, "Media ticket is no longer valid")
+
+    row = rows[0]
+    if row.get("revoked_at") is not None:
+        raise HTTPException(401, "Media ticket has been revoked")
+
+    if (
+        str(row.get("user_id")) != ticket["user_id"]
+        or str(row.get("batch_id")) != ticket["batch_id"]
+        or str(row.get("chat_id")) != ticket["chat_id"]
+        or str(row.get("message_id")) != str(ticket["msg_id"])
+    ):
+        raise HTTPException(401, "Invalid media ticket")
+
+    if ticket["exp"] <= int(time.time()):
+        raise HTTPException(401, "Media ticket expired")
+
+    await verify_batch_permission(
+        ticket["user_id"],
+        ticket["batch_id"],
+        ticket["chat_id"],
+        ticket["msg_id"],
+    )
 
 
 @app.get("/media-ticket/{batch_id}/{chat_id}/{msg_id}")
@@ -731,46 +889,21 @@ async def media_ticket(
     request: Request,
     authorization: str = Header(default=""),
 ):
-    user, profile, headers = await identity(authorization)
+    user, _profile, _headers = await identity(authorization)
 
-    rows = await db_request(
-        "GET",
-        "batches",
-        headers,
-        {
-            "id": f"eq.{batch_id}",
-            "select": "id,is_active",
-        },
+    # Prevent minting tickets for arbitrary Telegram message IDs.
+    await verify_batch_permission(
+        user["id"], batch_id, chat_id, msg_id
     )
-
-    if not rows or not rows[0].get("is_active"):
-        raise HTTPException(403, "Batch access denied")
-
-    if profile["role"] != "admin":
-        grants = await db_request(
-            "GET",
-            "student_batch_access",
-            headers,
-            {
-                "batch_id": f"eq.{batch_id}",
-                "student_id": f'eq.{user["id"]}',
-                "select": "id",
-            },
-        )
-
-        if not grants:
-            raise HTTPException(
-                403,
-                "You do not have access to this batch",
-            )
 
     if not MEDIA_SIGNING_SECRET:
         raise HTTPException(
             503,
-            "Media signing secret is not configured",
+            "Media signing secret is not configured on the LEO backend.",
         )
 
-    exp = int(time.time()) + 900
+    token_id = str(uuid.uuid4())
+    exp = int(time.time()) + MEDIA_TOKEN_TTL_SECONDS
 
     token = signed_token(
         batch_id,
@@ -778,6 +911,22 @@ async def media_ticket(
         msg_id,
         user["id"],
         exp,
+        token_id,
+    )
+
+    await service_db_request(
+        "POST",
+        MEDIA_TOKEN_TABLE,
+        body={
+            "id": token_id,
+            "user_id": user["id"],
+            "batch_id": batch_id,
+            "chat_id": str(chat_id),
+            "message_id": msg_id,
+            "expires_at": time.strftime(
+                "%Y-%m-%dT%H:%M:%SZ", time.gmtime(exp)
+            ),
+        },
     )
 
     return {
@@ -786,7 +935,27 @@ async def media_ticket(
             f"/media/{batch_id}/{chat_id}/{msg_id}?token={token}"
         ),
         "expires_at": exp,
+        "expires_in": MEDIA_TOKEN_TTL_SECONDS,
     }
+
+
+class RevokeMediaRequest(BaseModel):
+    token: str
+
+
+@app.post("/media-revoke")
+async def revoke_media_ticket(payload: RevokeMediaRequest):
+    # Possession of a signed ticket permits revoking that ticket only.
+    # It does not grant access to any other user's tickets.
+    ticket = verify_token(payload.token, allow_expired=True)
+
+    await service_db_request(
+        "PATCH",
+        MEDIA_TOKEN_TABLE,
+        {"id": f'eq.{ticket["token_id"]}', "revoked_at": "is.null"},
+        {"revoked_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())},
+    )
+    return {"ok": True}
 
 
 @app.get("/media/{batch_id}/{chat_id}/{msg_id}")
@@ -799,10 +968,16 @@ async def stream_media(
 ):
     require_telegram()
 
-    tb, tc, tm, _uid = verify_token(token)
-
-    if (tb, tc, tm) != (batch_id, chat_id, msg_id):
+    ticket = verify_token(token)
+    if (
+        ticket["batch_id"] != batch_id
+        or ticket["chat_id"] != chat_id
+        or ticket["msg_id"] != msg_id
+    ):
         raise HTTPException(403, "Invalid media ticket")
+
+    # This runs for every initial, seek, and Range request.
+    await verify_active_media_ticket(ticket)
 
     try:
         entity = await client.get_entity(int(chat_id))
@@ -812,13 +987,10 @@ async def stream_media(
             raise HTTPException(404, "Telegram media not found")
 
         doc = getattr(msg.media, "document", None)
-
         if not doc:
             raise HTTPException(404, "Telegram document not found")
 
-        # Derive the MIME type from the recognised file metadata.
         meta = file_meta(msg)
-
         if meta:
             mime = meta["mime_type"]
         else:
@@ -828,14 +1000,12 @@ async def stream_media(
             )
 
         size = getattr(doc, "size", 0) or 0
-
         if size <= 0:
             raise HTTPException(416, "Invalid or empty media file")
 
         start = 0
         end = size - 1
         status = 200
-
         range_header = request.headers.get("range")
 
         if range_header:
@@ -843,13 +1013,11 @@ async def stream_media(
                 r"bytes=(\d*)-(\d*)",
                 range_header.strip(),
             )
-
             if not match or (not match.group(1) and not match.group(2)):
                 raise HTTPException(416, "Invalid byte range")
 
             if match.group(1):
                 start = int(match.group(1))
-
             if match.group(2):
                 end = min(int(match.group(2)), size - 1)
 
@@ -869,7 +1037,6 @@ async def stream_media(
 
         async def body():
             sent = 0
-
             async for chunk in client.iter_download(
                 msg.media,
                 offset=start,
@@ -878,17 +1045,12 @@ async def stream_media(
             ):
                 if not chunk:
                     break
-
                 remaining = length - sent
-
                 if remaining <= 0:
                     break
-
                 chunk = chunk[:remaining]
                 sent += len(chunk)
-
                 yield chunk
-
                 if sent >= length:
                     break
 
@@ -896,10 +1058,10 @@ async def stream_media(
             "Accept-Ranges": "bytes",
             "Content-Length": str(length),
             "Content-Type": mime,
-            "Cache-Control": "private, no-store",
+            "Cache-Control": "private, no-store, max-age=0",
+            "Pragma": "no-cache",
             "X-Content-Type-Options": "nosniff",
         }
-
         if status == 206:
             response_headers["Content-Range"] = (
                 f"bytes {start}-{end}/{size}"
@@ -914,9 +1076,9 @@ async def stream_media(
 
     except HTTPException:
         raise
-
     except Exception as exc:
+        print("Telegram media stream failed:", type(exc).__name__)
         raise HTTPException(
             502,
-            f"Telegram media fetch failed: {str(exc)[:250]}",
+            "Telegram media could not be streamed. Please retry.",
         )
