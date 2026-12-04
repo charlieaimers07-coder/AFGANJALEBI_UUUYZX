@@ -1,4 +1,4 @@
-/* Blurred background */
+/* Blurred background: theme ke bg colour ke saath */
 .wp-overlay {
   position: fixed;
   inset: 0;
@@ -7,25 +7,25 @@
   align-items: center;
   justify-content: center;
   padding: 16px;
-  background: rgba(5, 6, 10, 0.55);
+  background: color-mix(in srgb, var(--leo-bg) 45%, transparent);
   -webkit-backdrop-filter: blur(10px) saturate(120%);
   backdrop-filter: blur(10px) saturate(120%);
   animation: wp-fade 0.25s ease-out;
 }
 
-/* Popup card (site ke dark theme jaisa) */
+/* Card: theme ka surface, text aur accent */
 .wp-card {
   position: relative;
   width: 100%;
   max-width: 380px;
   padding: 24px;
   border-radius: 22px;
-  color: #f4f4f5;
-  background: linear-gradient(160deg, #1b1d26, #101218);
-  border: 1px solid rgba(251, 191, 36, 0.28);
+  color: var(--leo-text);
+  background: var(--leo-surface);
+  border: 1px solid color-mix(in srgb, var(--leo-accent) 35%, transparent);
   box-shadow:
-    0 24px 70px rgba(0, 0, 0, 0.6),
-    0 0 40px rgba(251, 146, 60, 0.12);
+    0 24px 70px color-mix(in srgb, var(--leo-bg) 60%, black),
+    0 0 40px color-mix(in srgb, var(--leo-accent) 20%, transparent);
   animation: wp-pop 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.1);
 }
 
@@ -36,17 +36,17 @@
   width: 36px;
   height: 36px;
   border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(255, 255, 255, 0.06);
-  color: #e4e4e7;
   font-size: 15px;
   cursor: pointer;
-  transition: background 0.2s, border-color 0.2s;
+  color: var(--leo-text);
+  background: color-mix(in srgb, var(--leo-text) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--leo-text) 15%, transparent);
+  transition: background 0.2s, border-color 0.2s, color 0.2s;
 }
 .wp-close:hover {
-  background: rgba(251, 191, 36, 0.15);
-  border-color: rgba(251, 191, 36, 0.5);
-  color: #fcd34d;
+  color: var(--leo-accent);
+  background: color-mix(in srgb, var(--leo-accent) 15%, transparent);
+  border-color: color-mix(in srgb, var(--leo-accent) 50%, transparent);
 }
 
 .wp-title {
@@ -56,22 +56,22 @@
   font-size: 19px;
   font-weight: 700;
   letter-spacing: 0.04em;
-  color: #fcd34d;
+  color: var(--leo-accent);
 }
 
 .wp-msg {
   padding: 14px;
   line-height: 1.6;
   font-size: 14px;
-  color: #d4d4d8;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.09);
+  color: var(--leo-text);
+  background: color-mix(in srgb, var(--leo-text) 5%, transparent);
+  border: 1px solid color-mix(in srgb, var(--leo-text) 12%, transparent);
   border-radius: 12px;
 }
 
 .wp-hr {
   border: 0;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  border-top: 1px solid color-mix(in srgb, var(--leo-text) 14%, transparent);
   margin: 20px 0;
 }
 
@@ -81,16 +81,17 @@
   font-family: 'Cinzel', serif;
   font-size: 18px;
   font-weight: 700;
-  color: #ffffff;
+  color: var(--leo-text);
 }
 
 .wp-note {
   margin: 0 0 18px;
   text-align: center;
   font-size: 13px;
-  color: #a1a1aa;
+  color: color-mix(in srgb, var(--leo-text) 65%, transparent);
 }
 
+/* Button: theme ke accent colours */
 .wp-btn {
   display: block;
   padding: 14px;
@@ -98,18 +99,17 @@
   text-decoration: none;
   font-weight: 700;
   letter-spacing: 0.03em;
-  color: #1a1206;
-  background: linear-gradient(135deg, #fcd34d, #f59e0b);
+  color: var(--leo-bg);
+  background: linear-gradient(135deg, var(--leo-accent), var(--leo-accent-2));
   border-radius: 12px;
-  box-shadow: 0 6px 20px rgba(245, 158, 11, 0.3);
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--leo-accent) 35%, transparent);
   transition: transform 0.15s, box-shadow 0.15s;
 }
 .wp-btn:hover {
   transform: translateY(-1px);
-  box-shadow: 0 10px 26px rgba(245, 158, 11, 0.45);
+  box-shadow: 0 10px 26px color-mix(in srgb, var(--leo-accent) 50%, transparent);
 }
 
-/* Animations */
 @keyframes wp-fade {
   from { opacity: 0; }
   to   { opacity: 1; }
