@@ -52,7 +52,7 @@ export const Footer = () => {
           <ul className="space-y-1.5 text-[11px] text-zinc-400">
             <li>
               <a href="#/" className="hover:text-amber-400 transition-colors">
-                • FOR EXAMPLE
+                • INCREDIBLE ABHISHEK
               </a>
             </li>
           </ul>
@@ -63,10 +63,10 @@ export const Footer = () => {
             Study Resources
           </h4>
           <ul className="space-y-1.5 text-[11px] text-zinc-400">
-            <li>•</li>
-            <li>• </li>
-            <li>• </li>
-            <li>• </li>
+            <li>• ACE DEFENCE</li>
+            <li>• CDS JOURNEY</li>
+            <li>• JOURNEY EXTRAORDINARY</li>
+            <li>• PARMAR ACADEMY</li>
           </ul>
         </div>
 
