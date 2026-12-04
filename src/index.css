@@ -1,8 +1,5 @@
 @import "tailwindcss";
-@import "./themes/sunset.css";
-@import "./themes/ocean.css";
-@import "./themes/emerald.css";
-@import "./themes/royal.css";
+@import "./themes/all.css";
 
 @layer base {
   body {
