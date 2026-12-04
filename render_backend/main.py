@@ -184,32 +184,6 @@ async def identity(authorization: str, enforce_security: bool = True):
 
         user = response.json()
 
-        # Security strikes are stored server-side so clearing browser data
-        # does not reset the warning/block state.
-        if enforce_security:
-            security_rows = await service_db_request(
-                "GET",
-                "leo_security_status",
-                {
-                    "user_id": f'eq.{user["id"]}',
-                    "select": "strikes,blocked_until",
-                    "limit": "1",
-                },
-            )
-            if security_rows and security_rows[0].get("blocked_until"):
-                blocked_value = security_rows[0]["blocked_until"]
-                try:
-                    blocked_at = datetime.fromisoformat(
-                        blocked_value.replace("Z", "+00:00")
-                    )
-                    if blocked_at > datetime.now(timezone.utc):
-                        raise HTTPException(
-                            403,
-                            "Your LEO account is temporarily blocked after repeated security warnings.",
-                        )
-                except ValueError:
-                    pass
-
         profile_response = await h.get(
             f"{SUPABASE_URL}/rest/v1/profiles",
             params={
@@ -241,6 +215,32 @@ async def identity(authorization: str, enforce_security: bool = True):
                 403,
                 "Active LEO account required",
             )
+
+        # Admin accounts are exempt from browser-detection strikes and blocks.
+        # Apply the server-side block only to student accounts.
+        if enforce_security and profiles[0].get("role") != "admin":
+            security_rows = await service_db_request(
+                "GET",
+                "leo_security_status",
+                {
+                    "user_id": f'eq.{user["id"]}',
+                    "select": "strikes,blocked_until",
+                    "limit": "1",
+                },
+            )
+            if security_rows and security_rows[0].get("blocked_until"):
+                blocked_value = security_rows[0]["blocked_until"]
+                try:
+                    blocked_at = datetime.fromisoformat(
+                        blocked_value.replace("Z", "+00:00")
+                    )
+                    if blocked_at > datetime.now(timezone.utc):
+                        raise HTTPException(
+                            403,
+                            "Your LEO account is temporarily blocked after repeated security warnings.",
+                        )
+                except ValueError:
+                    pass
 
         return user, profiles[0], headers
 
@@ -383,10 +383,21 @@ async def report_security_event(
     if payload.reason not in allowed_reasons:
         raise HTTPException(400, "Invalid security event")
 
-    user, _profile, _headers = await identity(
+    user, profile, _headers = await identity(
         authorization,
         enforce_security=False,
     )
+
+    # Never count browser signals against administrators. They may use
+    # developer tools or alternate browsers while maintaining the site.
+    if profile.get("role") == "admin":
+        return {
+            "ok": True,
+            "blocked": False,
+            "exempt": True,
+            "message": "Administrator account is exempt from browser security strikes.",
+        }
+
     user_id = user["id"]
 
     rows = await service_db_request(
@@ -1331,24 +1342,36 @@ def verify_token(
 # =========================================================
 
 async def verify_active_media_ticket(ticket):
-    security_rows = await service_db_request(
+    profile_rows = await service_db_request(
         "GET",
-        "leo_security_status",
+        "profiles",
         {
-            "user_id": f'eq.{ticket["user_id"]}',
-            "select": "blocked_until",
+            "id": f'eq.{ticket["user_id"]}',
+            "select": "role,is_active",
             "limit": "1",
         },
     )
-    if security_rows and security_rows[0].get("blocked_until"):
-        try:
-            blocked_at = datetime.fromisoformat(
-                security_rows[0]["blocked_until"].replace("Z", "+00:00")
-            )
-            if blocked_at > datetime.now(timezone.utc):
-                raise HTTPException(403, "Media access blocked for this account")
-        except ValueError:
-            pass
+    is_admin = bool(profile_rows and profile_rows[0].get("role") == "admin")
+
+    if not is_admin:
+        security_rows = await service_db_request(
+            "GET",
+            "leo_security_status",
+            {
+                "user_id": f'eq.{ticket["user_id"]}',
+                "select": "blocked_until",
+                "limit": "1",
+            },
+        )
+        if security_rows and security_rows[0].get("blocked_until"):
+            try:
+                blocked_at = datetime.fromisoformat(
+                    security_rows[0]["blocked_until"].replace("Z", "+00:00")
+                )
+                if blocked_at > datetime.now(timezone.utc):
+                    raise HTTPException(403, "Media access blocked for this account")
+            except ValueError:
+                pass
 
     rows = await service_db_request(
         "GET",
