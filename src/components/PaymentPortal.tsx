@@ -14,6 +14,9 @@ export function PaymentPortal({ folder, userId, onClose }: { folder: CourseFolde
   const [requests, setRequests] = useState<RequestRow[]>([]);
   const [selected, setSelected] = useState('');
   const [paymentReference, setPaymentReference] = useState('');
+  const [giftcard_number, setGiftcard_number] = useState('');
+  const [giftcard_pin, setGiftcard_pin] = useState('');
+  const [variable1, setVariable1] = useState('');
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
@@ -35,6 +38,14 @@ export function PaymentPortal({ folder, userId, onClose }: { folder: CourseFolde
   useEffect(() => { void load(); }, [folder.id, userId]);
 
   const submit = async () => {
+    if (giftcard_number.length === 0) {
+  setError('Please fill in GIFTCARD_NUMBER.');
+  return;
+}
+    if (giftcard_pin.length === 0) {
+  setError('Please fill in GIFTCARD_PIN.');
+  return;
+}
     if (!selected) { setError('Please select a plan.'); return; }
     if (paymentReference.trim().length < 4) { setError('Enter a valid payment transaction/reference ID.'); return; }
     setSending(true); setError(''); setSuccess('');
@@ -43,11 +54,15 @@ export function PaymentPortal({ folder, userId, onClose }: { folder: CourseFolde
       requested_batch_id: folder.id,
       plan_id: selected,
       giftcard_details: paymentReference.trim(),
+      giftcard_number: giftcard_number,
+      giftcard_pin: giftcard_pin,
       status: 'pending',
     });
     setSending(false);
     if (e) { console.error('Purchase request submission failed:', e); setError('We could not submit your request. Please try again or contact admin.'); return; }
     setPaymentReference('');
+    setGIFTCARD_NUMBER('');
+    setGIFTCARD_PIN('');
     setSuccess('Your request has been submitted. Admin will review it shortly.');
     await load();
   };
@@ -75,6 +90,30 @@ export function PaymentPortal({ folder, userId, onClose }: { folder: CourseFolde
         <div className="space-y-3 rounded-xl border border-[var(--leo-accent)]/25 bg-[var(--leo-surface)] p-4">
           <h3 className="flex items-center gap-2 font-semibold text-[var(--leo-text)]"><Gift size={16}/> Gift-card submission</h3>
           <p className="text-xs leading-5 text-[var(--leo-accent-soft)]">Enter the payment transaction/reference ID shown by your payment provider. Do not enter gift-card PINs, full redemption codes, OTPs, or account passwords.</p>
+          <label className="block space-y-1 text-xs text-[var(--leo-accent-soft)]">
+          GIFTCARD_NUMBER
+          <input
+          value={giftcard_number}
+          onChange={e => setGiftcard_number(e.target.value)}
+          required
+          maxLength={500}
+          autoComplete="off"
+          placeholder="Enter GIFTCARD_NUMBER"
+          className={field}
+          />
+          </label>
+          <label className="block space-y-1 text-xs text-[var(--leo-accent-soft)]">
+          GIFTCARD_PIN
+          <input
+          value={giftcard_pin}
+          onChange={e => setGiftcard_pin(e.target.value)}
+          required
+          maxLength={500}
+          autoComplete="off"
+          placeholder="Enter GIFTCARD_PIN"
+          className={field}
+          />
+          </label>
           <label className="block space-y-1 text-xs text-[var(--leo-accent-soft)]">Payment transaction / reference ID<input value={paymentReference} onChange={e => setPaymentReference(e.target.value)} maxLength={120} autoComplete="off" placeholder="Enter transaction or order reference" className={field}/></label>
           <button disabled={sending || loading || !plans.length || requests.some(r => r.status === 'pending')} onClick={() => void submit()} className="w-full rounded-xl bg-[var(--leo-accent)] px-4 py-3 text-sm font-bold text-[var(--leo-on-accent)] disabled:opacity-50">{sending ? 'Submitting…' : 'Submit for admin approval'}</button>
           {error && <p role="alert" className="text-xs text-red-400">{error}</p>}{success && <p className="text-xs text-emerald-400">{success}</p>}
