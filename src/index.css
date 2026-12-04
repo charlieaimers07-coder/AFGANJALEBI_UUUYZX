@@ -107,6 +107,12 @@
   background-position: center 30%;
 }
 
+/* Tint the hero photo with the theme colour (Sunset keeps the original) */
+:root:not([data-theme='sunset']) .hero-photo {
+  background-color: var(--leo-accent);
+  background-blend-mode: normal, luminosity;
+}
+
 @keyframes floatEmber {
   0% { transform: translateY(0) scale(1); opacity: 0; }
   15% { opacity: 0.9; }
