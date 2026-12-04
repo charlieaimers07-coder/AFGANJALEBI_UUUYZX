@@ -10,8 +10,6 @@ import {
   X,
   Headset,
   Send,
-  MessageCircle,
-  Mail,
   ExternalLink,
 } from 'lucide-react';
 
@@ -23,21 +21,9 @@ import { ThemeSwitcher } from './ThemeSwitcher';
 const CONTACT_OPTIONS = [
   {
     label: 'Telegram',
-    desc: 'Fastest reply here',
+    desc: 'Jitna Mann Baat Karlo',
     href: 'https://t.me/LeooSupportbot',
     icon: Send,
-  },
-  {
-    label: 'WhatsApp',
-    desc: 'Chat with admin',
-    href: 'https://wa.me/911234567890',
-    icon: MessageCircle,
-  },
-  {
-    label: 'Email',
-    desc: 'admin@example.com',
-    href: 'admin@example.com',
-    icon: Mail,
   },
 ];
 
