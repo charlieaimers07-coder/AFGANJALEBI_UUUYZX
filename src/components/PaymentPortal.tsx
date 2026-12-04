@@ -13,7 +13,7 @@ export function PaymentPortal({ folder, userId, onClose }: { folder: CourseFolde
   const [plans, setPlans] = useState<Plan[]>([]);
   const [requests, setRequests] = useState<RequestRow[]>([]);
   const [selected, setSelected] = useState('');
-  const [giftDetails, setGiftDetails] = useState('');
+  const [paymentReference, setPaymentReference] = useState('');
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
@@ -25,9 +25,10 @@ export function PaymentPortal({ folder, userId, onClose }: { folder: CourseFolde
       supabase.from('leo_payment_plans').select('*').eq('is_active', true).contains('batch_ids', [folder.id]).order('price'),
       supabase.from('leo_purchase_requests').select('id,status,rejection_reason,created_at,plan_id').eq('student_id', userId).eq('requested_batch_id', folder.id).order('created_at', { ascending: false }),
     ]);
-    if (p.error) setError(p.error.message);
+    if (p.error) { console.error('Payment plan loading failed:', p.error); setError('Plans could not be loaded. Please refresh or contact admin.'); }
     else setPlans((p.data || []) as Plan[]);
-    if (!r.error) setRequests((r.data || []) as RequestRow[]);
+    if (r.error) console.error('Purchase request history loading failed:', r.error);
+    else setRequests((r.data || []) as RequestRow[]);
     setLoading(false);
   };
 
@@ -35,18 +36,18 @@ export function PaymentPortal({ folder, userId, onClose }: { folder: CourseFolde
 
   const submit = async () => {
     if (!selected) { setError('Please select a plan.'); return; }
-    if (giftDetails.trim().length < 4) { setError('Enter your gift-card redemption details.'); return; }
+    if (paymentReference.trim().length < 4) { setError('Enter a valid payment transaction/reference ID.'); return; }
     setSending(true); setError(''); setSuccess('');
     const { error: e } = await supabase.from('leo_purchase_requests').insert({
       student_id: userId,
       requested_batch_id: folder.id,
       plan_id: selected,
-      giftcard_details: giftDetails.trim(),
+      giftcard_details: paymentReference.trim(),
       status: 'pending',
     });
     setSending(false);
-    if (e) { setError(e.message); return; }
-    setGiftDetails('');
+    if (e) { console.error('Purchase request submission failed:', e); setError('We could not submit your request. Please try again or contact admin.'); return; }
+    setPaymentReference('');
     setSuccess('Your request has been submitted. Admin will review it shortly.');
     await load();
   };
@@ -73,15 +74,14 @@ export function PaymentPortal({ folder, userId, onClose }: { folder: CourseFolde
         </div>
         <div className="space-y-3 rounded-xl border border-[var(--leo-accent)]/25 bg-[var(--leo-surface)] p-4">
           <h3 className="flex items-center gap-2 font-semibold text-[var(--leo-text)]"><Gift size={16}/> Gift-card submission</h3>
-          <p className="text-xs leading-5 text-[var(--leo-accent-soft)]">Enter the gift-card reference and redemption information requested by the administrator. Never enter bank passwords, OTPs, or unrelated account credentials.</p>
-          <textarea value={giftDetails} onChange={e => setGiftDetails(e.target.value)} rows={3} placeholder="Gift-card code / reference and relevant details" className={field}/>
+          <p className="text-xs leading-5 text-[var(--leo-accent-soft)]">Enter the payment transaction/reference ID shown by your payment provider. Do not enter gift-card PINs, full redemption codes, OTPs, or account passwords.</p>
+          <label className="block space-y-1 text-xs text-[var(--leo-accent-soft)]">Payment transaction / reference ID<input value={paymentReference} onChange={e => setPaymentReference(e.target.value)} maxLength={120} autoComplete="off" placeholder="Enter transaction or order reference" className={field}/></label>
           <button disabled={sending || loading || !plans.length || requests.some(r => r.status === 'pending')} onClick={() => void submit()} className="w-full rounded-xl bg-[var(--leo-accent)] px-4 py-3 text-sm font-bold text-[var(--leo-on-accent)] disabled:opacity-50">{sending ? 'Submitting…' : 'Submit for admin approval'}</button>
-          {error && <p className="text-xs text-red-400">{error}</p>}{success && <p className="text-xs text-emerald-400">{success}</p>}
+          {error && <p role="alert" className="text-xs text-red-400">{error}</p>}{success && <p className="text-xs text-emerald-400">{success}</p>}
         </div>
         <div className="space-y-3 rounded-xl border border-[var(--leo-accent)]/25 p-4">
           <h3 className="font-semibold text-[var(--leo-text)]">Gift-card help</h3>
           <video controls playsInline preload="metadata" className="aspect-video w-full rounded-lg bg-black" src="/giftcard-demo.mp4">Your browser does not support embedded video.</video>
-          <p className="text-[11px] text-[var(--leo-accent-soft)]">Add your demo video to the repository at <code>public/giftcard-demo.mp4</code>.</p>
         </div>
         <a href={supportUrl} target="_blank" rel="noreferrer" className="flex items-center justify-center gap-2 rounded-xl border border-[var(--leo-accent)]/50 px-4 py-3 text-sm font-semibold text-[var(--leo-accent)]"><MessageCircle size={17}/> Contact Admin</a>
         <p className="flex items-center justify-center gap-2 text-center text-[10px] text-[var(--leo-accent-soft)]"><ShieldCheck size={13}/> Access is enabled only after admin approval.</p>
