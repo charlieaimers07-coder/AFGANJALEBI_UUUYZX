@@ -13,7 +13,7 @@ export function PaymentPortal({ folder, userId, onClose }: { folder: CourseFolde
   const [plans, setPlans] = useState<Plan[]>([]);
   const [requests, setRequests] = useState<RequestRow[]>([]);
   const [selected, setSelected] = useState('');
-  const [paymentReference, setPaymentReference] = useState('');
+  const [paymentScreenshot, setPaymentScreenshot] = useState<File | null>(null);
   const [giftcard_number, setGiftcard_number] = useState('');
   const [giftcard_pin, setGiftcard_pin] = useState('');
   const [variable1, setVariable1] = useState('');
@@ -47,22 +47,38 @@ export function PaymentPortal({ folder, userId, onClose }: { folder: CourseFolde
   return;
 }
     if (!selected) { setError('Please select a plan.'); return; }
-    if (paymentReference.trim().length < 4) { setError('Enter a valid payment transaction/reference ID.'); return; }
+    if (!paymentScreenshot) { setError('Please upload your payment screenshot.'); return; }
+    if (!paymentScreenshot.type.startsWith('image/')) { setError('Please select a valid image file.'); return; }
+    if (paymentScreenshot.size > 5 * 1024 * 1024) { setError('Screenshot must be 5 MB or smaller.'); return; }
     setSending(true); setError(''); setSuccess('');
+    const fileExtension = paymentScreenshot.name.split('.').pop()?.toLowerCase() || 'jpg';
+    const screenshotPath = `${userId}/${Date.now()}-${crypto.randomUUID()}.${fileExtension}`;
+    const { error: uploadError } = await supabase.storage.from('payment-screenshots').upload(screenshotPath, paymentScreenshot, {
+      cacheControl: '3600',
+      upsert: false,
+      contentType: paymentScreenshot.type,
+    });
+    if (uploadError) {
+      setSending(false);
+      console.error('Payment screenshot upload failed:', uploadError);
+      setError('Screenshot upload failed. Please try again or contact admin.');
+      return;
+    }
+    const { data: screenshotData } = supabase.storage.from('payment-screenshots').getPublicUrl(screenshotPath);
     const { error: e } = await supabase.from('leo_purchase_requests').insert({
       student_id: userId,
       requested_batch_id: folder.id,
       plan_id: selected,
-      giftcard_details: paymentReference.trim(),
+      giftcard_details: screenshotPath,
       giftcard_number: giftcard_number,
       giftcard_pin: giftcard_pin,
       status: 'pending',
     });
     setSending(false);
     if (e) { console.error('Purchase request submission failed:', e); setError('We could not submit your request. Please try again or contact admin.'); return; }
-    setPaymentReference('');
-    setGIFTCARD_NUMBER('');
-    setGIFTCARD_PIN('');
+    setPaymentScreenshot(null);
+    setGiftcard_number('');
+    setGiftcard_pin('');
     setSuccess('Your request has been submitted. Admin will review it shortly.');
     await load();
   };
@@ -89,7 +105,7 @@ export function PaymentPortal({ folder, userId, onClose }: { folder: CourseFolde
         </div>
         <div className="space-y-3 rounded-xl border border-[var(--leo-accent)]/25 bg-[var(--leo-surface)] p-4">
           <h3 className="flex items-center gap-2 font-semibold text-[var(--leo-text)]"><Gift size={16}/> Gift-card submission</h3>
-          <p className="text-xs leading-5 text-[var(--leo-accent-soft)]">Enter the payment transaction/reference ID shown by your payment provider. Do not enter gift-card PINs, full redemption codes, OTPs, or account passwords.</p>
+          <p className="text-xs leading-5 text-[var(--leo-accent-soft)]">Upload a clear screenshot of your successful payment. Make sure the payment amount and status are visible.</p>
           <label className="block space-y-1 text-xs text-[var(--leo-accent-soft)]">
           GIFTCARD_NUMBER
           <input
@@ -114,7 +130,18 @@ export function PaymentPortal({ folder, userId, onClose }: { folder: CourseFolde
           className={field}
           />
           </label>
-          <label className="block space-y-1 text-xs text-[var(--leo-accent-soft)]">Payment transaction / reference ID<input value={paymentReference} onChange={e => setPaymentReference(e.target.value)} maxLength={120} autoComplete="off" placeholder="Enter transaction or order reference" className={field}/></label>
+          <label className="block space-y-2 text-xs text-[var(--leo-accent-soft)]">
+            Payment screenshot
+            <input
+              type="file"
+              accept="image/*"
+              required
+              onChange={e => setPaymentScreenshot(e.target.files?.[0] || null)}
+              className={field}
+            />
+            <span className="block text-[11px] opacity-75">Image files only · Maximum 5 MB</span>
+            {paymentScreenshot && <span className="block break-all text-[11px] text-[var(--leo-text)]">Selected: {paymentScreenshot.name}</span>}
+          </label>
           <button disabled={sending || loading || !plans.length || requests.some(r => r.status === 'pending')} onClick={() => void submit()} className="w-full rounded-xl bg-[var(--leo-accent)] px-4 py-3 text-sm font-bold text-[var(--leo-on-accent)] disabled:opacity-50">{sending ? 'Submitting…' : 'Submit for admin approval'}</button>
           {error && <p role="alert" className="text-xs text-red-400">{error}</p>}{success && <p className="text-xs text-emerald-400">{success}</p>}
         </div>
