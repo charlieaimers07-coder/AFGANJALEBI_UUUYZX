@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Check, XCircle, Plus, RefreshCw, Infinity as InfinityIcon } from 'lucide-react';
+import { Check, XCircle, Plus, RefreshCw, Infinity as InfinityIcon, Trash2 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 
 type Batch = { id: string; title: string; is_active: boolean };
 type Plan = { id: string; name: string; description: string; batch_ids: string[]; price: number; validity_days: number | null; is_active: boolean };
 type PurchaseRequest = {
-  id: string; student_id: string; requested_batch_id: string; plan_id: string;
+  id: string; student_id: string; requested_batch_id: string; plan_id: string | null;
   giftcard_details: string; status: string; rejection_reason: string | null; created_at: string;
   profiles?: { full_name: string; email: string } | null;
 };
@@ -87,6 +87,64 @@ export function AdminPaymentPanel({ batches }: { batches: Batch[] }) {
     if (e) setError(e.message); else { setMessage(`Plan ${plan.is_active ? 'deactivated' : 'activated'}.`); await load(); }
   };
 
+  const deletePlan = async (plan: Plan) => {
+    const confirmed = window.confirm(
+      `Delete the plan "${plan.name}"? Purchase-request history will remain, but this action cannot be undone. Deletion is blocked while any student has active access to one of this plan's batches.`
+    );
+    if (!confirmed) return;
+
+    setBusy(true); setError(''); setMessage('');
+
+    if (!Array.isArray(plan.batch_ids) || plan.batch_ids.length === 0) {
+      setBusy(false);
+      setError('Cannot verify access because this plan has no valid batch list.');
+      return;
+    }
+
+    // Access is stored per student + batch, not per plan. Therefore, active
+    // access to any batch included in this plan blocks deletion, even if it
+    // may originally have been granted through another plan.
+    const { data: accessRows, error: accessError } = await supabase
+      .from('student_batch_access')
+      .select('student_id,batch_id,expires_at')
+      .in('batch_id', plan.batch_ids);
+
+    if (accessError) {
+      setBusy(false);
+      setError(`Could not verify current student access: ${accessError.message}`);
+      return;
+    }
+
+    const now = Date.now();
+    const activeAccess = (accessRows || []).filter((row: any) =>
+      !row.expires_at || new Date(row.expires_at).getTime() > now
+    );
+
+    if (activeAccess.length > 0) {
+      const studentCount = new Set(activeAccess.map((row: any) => row.student_id)).size;
+      const batchNames = [...new Set(activeAccess.map((row: any) =>
+        batches.find(batch => batch.id === row.batch_id)?.title || row.batch_id
+      ))].join(', ');
+      setBusy(false);
+      setError(`Cannot delete this plan: ${studentCount} student(s) currently have active access to included batch(es): ${batchNames}. Revoke or let that access expire first.`);
+      return;
+    }
+
+    // Purchase-request history is intentionally retained; it does not prevent deletion.
+    const { error: deleteError } = await supabase
+      .from('leo_payment_plans')
+      .delete()
+      .eq('id', plan.id);
+
+    setBusy(false);
+    if (deleteError) {
+      setError(`Could not delete plan: ${deleteError.message}`);
+      return;
+    }
+    setMessage(`Plan "${plan.name}" deleted. Purchase-request history, if any, remains in the requests table.`);
+    await load();
+  };
+
 
   const approve = async (req: PurchaseRequest) => {
     const plan = plans.find(p => p.id === req.plan_id);
@@ -144,7 +202,7 @@ export function AdminPaymentPanel({ batches }: { batches: Batch[] }) {
     </section>
     <section className={`${panel} space-y-3`}>
       <div className="flex items-center justify-between"><h2 className="font-cinzel text-xl font-bold">Plans</h2><button disabled={busy} onClick={() => void load()} className="flex items-center gap-1 text-xs text-amber-300"><RefreshCw size={13}/> Refresh</button></div>
-      {plans.length === 0 ? <p className="text-sm text-orange-100/50">No plans created yet.</p> : plans.map(p => <div key={p.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-orange-950 p-3"><div><p className="font-semibold">{p.name} · ₹{Number(p.price).toLocaleString('en-IN')}</p><p className="mt-1 text-xs text-orange-100/50">{validityLabel(p.validity_days)} · {p.batch_ids.map(id => batches.find(b => b.id === id)?.title || id).join(' + ')}</p><p className="text-[11px] text-orange-100/40">{p.description}</p></div><div className="flex items-center gap-2"><button disabled={busy} onClick={() => void togglePlan(p)} className="rounded-lg border border-orange-800 px-3 py-2 text-xs">{p.is_active ? 'Deactivate' : 'Activate'}</button></div></div>)}
+      {plans.length === 0 ? <p className="text-sm text-orange-100/50">No plans created yet.</p> : plans.map(p => <div key={p.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-orange-950 p-3"><div><p className="font-semibold">{p.name} · ₹{Number(p.price).toLocaleString('en-IN')}</p><p className="mt-1 text-xs text-orange-100/50">{validityLabel(p.validity_days)} · {p.batch_ids.map(id => batches.find(b => b.id === id)?.title || id).join(' + ')}</p><p className="text-[11px] text-orange-100/40">{p.description}</p></div><div className="flex items-center gap-2"><button disabled={busy} onClick={() => void togglePlan(p)} className="rounded-lg border border-orange-800 px-3 py-2 text-xs">{p.is_active ? 'Deactivate' : 'Activate'}</button><button disabled={busy} onClick={() => void deletePlan(p)} title="Delete plan" aria-label={`Delete ${p.name}`} className="flex items-center gap-1 rounded-lg border border-red-800 px-3 py-2 text-xs text-red-300 hover:bg-red-950/40"><Trash2 size={14}/> Delete</button></div></div>)}
     </section>
     <section className={`${panel} space-y-3`}>
       <h2 className="font-cinzel text-xl font-bold">Gift-card requests</h2>
