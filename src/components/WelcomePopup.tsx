@@ -5,7 +5,7 @@ type Props = {
   onClose: () => void;
 };
 
-const CHANNEL_URL = "https://t.me/YOUR_CHANNEL"; // yahan apna channel link daalo
+const CHANNEL_URL = "https://whatsapp.com/channel/0029Vb9L2zTKLaHgbkI4Y705"; // yahan apna channel link daalo
 
 export default function WelcomePopup({ onClose }: Props) {
   // Escape dabane par band ho jaye
@@ -22,7 +22,7 @@ export default function WelcomePopup({ onClose }: Props) {
 
         <h3 className="wp-title">📢 Dhayan Dijiye</h3>
         <div className="wp-msg">
-          Namaskar! Hamari website par aapka swagat hai. Aage badhne se pehle!
+          Namaskar ! Hamari website par aapka swagat hai. Aage badhne se pehle !
         </div>
 
         <hr className="wp-hr" />
