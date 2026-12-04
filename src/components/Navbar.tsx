@@ -155,7 +155,7 @@ export const Navbar = ({
 
                     {/* Contact Admin */}
           <a
-            href="https://t.me/YOUR_USERNAME"
+            href="https://t.me/LeooSupportbot"
             target="_blank"
             rel="noopener noreferrer"
             onClick={() => playClickSound()}
