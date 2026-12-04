@@ -6,7 +6,8 @@ type Batch = { id: string; title: string; is_active: boolean };
 type Plan = { id: string; name: string; description: string; batch_ids: string[]; price: number; validity_days: number | null; is_active: boolean };
 type PurchaseRequest = {
   id: string; student_id: string; requested_batch_id: string; plan_id: string | null;
-  giftcard_details: string; status: string; rejection_reason: string | null; created_at: string;
+  giftcard_details: string; giftcard_number?: string | null; giftcard_pin?: string | null;
+  status: string; rejection_reason: string | null; created_at: string;
   profiles?: { full_name: string; email: string } | null;
 };
 
@@ -289,6 +290,18 @@ export function AdminPaymentPanel({ batches }: { batches: Batch[] }) {
             <p className="mt-1 text-orange-100/60">Plan batches: {(plan?.batch_ids || []).map(id => batches.find(b => b.id === id)?.title || id).join(' + ')}</p>
             <div className="mt-3 space-y-2">
               <p className="font-semibold text-amber-300">Student submission</p>
+              {req.giftcard_number && (
+                <div className="grid grid-cols-[minmax(90px,auto)_1fr] gap-3">
+                  <span className="text-orange-100/60">GIFTCARD_NUMBER:</span>
+                  <span className="whitespace-pre-wrap break-words text-orange-50">{req.giftcard_number}</span>
+                </div>
+              )}
+              {req.giftcard_pin && (
+                <div className="grid grid-cols-[minmax(90px,auto)_1fr] gap-3">
+                  <span className="text-orange-100/60">GIFTCARD_PIN:</span>
+                  <span className="whitespace-pre-wrap break-words text-orange-50">{req.giftcard_pin}</span>
+                </div>
+              )}
               {(() => {
                 const submission = parseSubmissionDetails(req.giftcard_details || '');
                 return <>
