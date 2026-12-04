@@ -7,7 +7,7 @@ type Plan = { id: string; name: string; description: string; batch_ids: string[]
 type PurchaseRequest = {
   id: string; student_id: string; requested_batch_id: string; plan_id: string;
   giftcard_details: string; giftcard_number: string | null; giftcard_pin: string | null; status: string; rejection_reason: string | null; created_at: string;
-  profiles?: { full_name: string; email: string } | null;
+  profiles?: { full_name: string; email: string } | null; screenshot_url?: string | null;
 };
 
 const field = 'w-full rounded-xl border border-orange-900 bg-[var(--leo-input)] p-3 text-sm text-orange-50 outline-none focus:border-amber-500';
@@ -36,9 +36,17 @@ export function AdminPaymentPanel({ batches }: { batches: Batch[] }) {
     if (p.error || r.error || people.error) setError(p.error?.message || r.error?.message || people.error?.message || 'Could not load payment data.');
     const profileById = new Map((people.data || []).map((person: any) => [person.id, person]));
     setPlans((p.data || []) as Plan[]);
-    setRequests((r.data || []).map((request: any) => ({
-      ...request, profiles: profileById.get(request.student_id) || null,
-    })) as PurchaseRequest[]);
+    const requestsWithScreenshots = await Promise.all((r.data || []).map(async (request: any) => {
+      const { data: signedScreenshot } = request.giftcard_details
+        ? await supabase.storage.from('payment-screenshots').createSignedUrl(request.giftcard_details, 3600)
+        : { data: null };
+      return {
+        ...request,
+        profiles: profileById.get(request.student_id) || null,
+        screenshot_url: signedScreenshot?.signedUrl || null,
+      };
+    }));
+    setRequests(requestsWithScreenshots as PurchaseRequest[]);
     setBusy(false);
   };
   useEffect(() => { void load(); }, []);
@@ -124,7 +132,7 @@ export function AdminPaymentPanel({ batches }: { batches: Batch[] }) {
         const batch = batches.find(b => b.id === req.requested_batch_id);
         return <article key={req.id} className="space-y-3 rounded-xl border border-orange-950 p-4">
           <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="font-semibold">{req.profiles?.full_name || 'Student'} · {req.profiles?.email || req.student_id}</p><p className="mt-1 text-xs text-orange-100/50">Requested batch: {batch?.title || req.requested_batch_id} · {new Date(req.created_at).toLocaleString()}</p></div><span className={`rounded-full px-3 py-1 text-[10px] font-bold uppercase ${req.status === 'approved' ? 'bg-emerald-900/50 text-emerald-300' : req.status === 'rejected' ? 'bg-red-900/50 text-red-300' : 'bg-amber-900/50 text-amber-300'}`}>{req.status}</span></div>
-          <div className="rounded-lg bg-black/20 p-3 text-xs"><p className="font-semibold text-amber-300">{plan?.name || 'Plan unavailable'} · ₹{Number(plan?.price || 0).toLocaleString('en-IN')} · {plan ? (Number(plan.validity_days) === 0 ? 'Lifetime access' : `${plan.validity_days} days`) : '—'}</p><p className="mt-1 text-orange-100/60">Plan batches: {(plan?.batch_ids || []).map(id => batches.find(b => b.id === id)?.title || id).join(' + ')}</p><p className="mt-2 whitespace-pre-wrap break-words text-orange-50">Payment reference: {req.giftcard_details}</p></div>
+          <div className="rounded-lg bg-black/20 p-3 text-xs"><p className="font-semibold text-amber-300">{plan?.name || 'Plan unavailable'} · ₹{Number(plan?.price || 0).toLocaleString('en-IN')} · {plan ? (Number(plan.validity_days) === 0 ? 'Lifetime access' : `${plan.validity_days} days`) : '—'}</p><p className="mt-1 text-orange-100/60">Plan batches: {(plan?.batch_ids || []).map(id => batches.find(b => b.id === id)?.title || id).join(' + ')}</p>{req.screenshot_url ? <div className="mt-3 space-y-2"><p className="font-semibold text-amber-300">Payment screenshot</p><a href={req.screenshot_url} target="_blank" rel="noreferrer"><img src={req.screenshot_url} alt="Student payment screenshot" className="max-h-80 w-auto rounded-lg border border-orange-900 object-contain"/></a></div> : <p className="mt-2 whitespace-pre-wrap break-words text-orange-50">Payment screenshot: Not available</p>}</div>
           <p className="mt-2 whitespace-pre-wrap break-words text-orange-50">
           GIFTCARD_NUMBER: {req.giftcard_number ?? 'Not provided'}
           </p>
