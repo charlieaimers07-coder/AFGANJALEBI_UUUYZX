@@ -20,6 +20,7 @@ export function AdminPaymentPanel({ batches }: { batches: Batch[] }) {
   const [description, setDescription] = useState('');
   const [price, setPrice] = useState('');
   const [days, setDays] = useState('30');
+  const [lifetime, setLifetime] = useState(false);
   const [batchIds, setBatchIds] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -46,18 +47,18 @@ export function AdminPaymentPanel({ batches }: { batches: Batch[] }) {
 
   const savePlan = async () => {
     setError(''); setMessage('');
-    if (!name.trim() || !price || Number(price) < 0 || !days || Number(days) < 1 || !batchIds.length) {
+    if (!name.trim() || price === '' || Number(price) < 0 || (!lifetime && (!days || Number(days) < 1)) || !batchIds.length) {
       setError('Enter a plan name, valid price, validity and at least one batch.'); return;
     }
     if (batchIds.length > 3) { setError('A plan can include a maximum of three batches.'); return; }
     setBusy(true);
     const { error: e } = await supabase.from('leo_payment_plans').insert({
       name: name.trim(), description: description.trim(), price: Number(price),
-      validity_days: Number(days), batch_ids: batchIds, is_active: true,
+      validity_days: lifetime ? 0 : Number(days), batch_ids: batchIds, is_active: true,
     });
     setBusy(false);
     if (e) { setError(e.message); return; }
-    setName(''); setDescription(''); setPrice(''); setDays('30'); setBatchIds([]);
+    setName(''); setDescription(''); setPrice(''); setDays('30'); setLifetime(false); setBatchIds([]);
     setMessage('Plan created.'); await load();
   };
 
@@ -69,7 +70,9 @@ export function AdminPaymentPanel({ batches }: { batches: Batch[] }) {
   const approve = async (req: PurchaseRequest) => {
     const plan = plans.find(p => p.id === req.plan_id);
     if (!plan) { setError('The selected plan no longer exists.'); return; }
-    const expiresAt = new Date(Date.now() + Number(plan.validity_days) * 86400000).toISOString();
+    const expiresAt = Number(plan.validity_days) === 0
+      ? null
+      : new Date(Date.now() + Number(plan.validity_days) * 86400000).toISOString();
     setBusy(true); setError('');
     for (const batchId of plan.batch_ids) {
       const { error: grantError } = await supabase.from('student_batch_access').upsert({
@@ -82,7 +85,7 @@ export function AdminPaymentPanel({ batches }: { batches: Batch[] }) {
     }).eq('id', req.id);
     setBusy(false);
     if (updateError) { setError(updateError.message); return; }
-    setMessage(`Approved ${req.profiles?.email || 'student'} and granted ${plan.batch_ids.length} batch(es) until ${new Date(expiresAt).toLocaleString()}.`);
+    setMessage(`Approved ${req.profiles?.email || 'student'} and granted ${plan.batch_ids.length} batch(es) ${expiresAt ? `until ${new Date(expiresAt).toLocaleString()}` : 'with lifetime access'}.`);
     await load();
   };
 
@@ -105,13 +108,14 @@ export function AdminPaymentPanel({ batches }: { batches: Batch[] }) {
       <div><h2 className="font-cinzel text-xl font-bold">Create payment plan</h2><p className="mt-1 text-xs text-orange-100/50">Choose one batch for a single plan, or two/three batches for a combo offer.</p></div>
       <input className={field} value={name} onChange={e => setName(e.target.value)} placeholder="Plan name (e.g. CDS 3 Months / Defence Combo)"/>
       <textarea className={field} rows={2} value={description} onChange={e => setDescription(e.target.value)} placeholder="Plan description / offer details"/>
-      <div className="grid gap-3 sm:grid-cols-2"><label className="text-xs text-orange-100/60">Price (INR)<input className={`${field} mt-1`} type="number" min="0" value={price} onChange={e => setPrice(e.target.value)} placeholder="Price in ₹"/></label><label className="text-xs text-orange-100/60">Validity (days)<input className={`${field} mt-1`} type="number" min="1" value={days} onChange={e => setDays(e.target.value)}/></label></div>
+      <div className="grid gap-3 sm:grid-cols-2"><label className="text-xs text-orange-100/60">Price (INR)<input className={`${field} mt-1`} type="number" min="0" value={price} onChange={e => setPrice(e.target.value)} placeholder="Price in ₹"/></label><label className="text-xs text-orange-100/60">Validity (days)<input className={`${field} mt-1`} type="number" min="1" value={days} disabled={lifetime} onChange={e => setDays(e.target.value)} placeholder="e.g. 30"/></label></div>
+      <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-sm text-orange-100"><input type="checkbox" checked={lifetime} onChange={e => setLifetime(e.target.checked)}/> Lifetime access (no expiry date)</label>
       <div><p className="mb-2 text-xs font-semibold text-amber-300">Included batches ({batchIds.length}/3)</p><div className="grid gap-2 sm:grid-cols-2">{batches.filter(b => b.is_active).map(b => <label key={b.id} className="flex items-center gap-2 rounded-lg border border-orange-950 p-3 text-sm"><input type="checkbox" checked={batchIds.includes(b.id)} disabled={!batchIds.includes(b.id) && batchIds.length >= 3} onChange={() => toggleBatch(b.id)}/>{b.title}</label>)}</div></div>
       <button disabled={busy} onClick={() => void savePlan()} className="flex items-center gap-2 rounded-xl bg-amber-400 px-4 py-3 text-sm font-bold text-[var(--leo-on-accent)] disabled:opacity-50"><Plus size={16}/> Create plan</button>
     </section>
     <section className={`${panel} space-y-3`}>
       <div className="flex items-center justify-between"><h2 className="font-cinzel text-xl font-bold">Plans</h2><button disabled={busy} onClick={() => void load()} className="flex items-center gap-1 text-xs text-amber-300"><RefreshCw size={13}/> Refresh</button></div>
-      {plans.length === 0 ? <p className="text-sm text-orange-100/50">No plans created yet.</p> : plans.map(p => <div key={p.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-orange-950 p-3"><div><p className="font-semibold">{p.name} · ₹{Number(p.price).toLocaleString('en-IN')}</p><p className="mt-1 text-xs text-orange-100/50">{p.validity_days} days · {p.batch_ids.map(id => batches.find(b => b.id === id)?.title || id).join(' + ')}</p><p className="text-[11px] text-orange-100/40">{p.description}</p></div><button disabled={busy} onClick={() => void togglePlan(p)} className="rounded-lg border border-orange-800 px-3 py-2 text-xs">{p.is_active ? 'Deactivate' : 'Activate'}</button></div>)}
+      {plans.length === 0 ? <p className="text-sm text-orange-100/50">No plans created yet.</p> : plans.map(p => <div key={p.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-orange-950 p-3"><div><p className="font-semibold">{p.name} · ₹{Number(p.price).toLocaleString('en-IN')}</p><p className="mt-1 text-xs text-orange-100/50">{Number(p.validity_days) === 0 ? 'Lifetime access' : `${p.validity_days} days`} · {p.batch_ids.map(id => batches.find(b => b.id === id)?.title || id).join(' + ')}</p><p className="text-[11px] text-orange-100/40">{p.description}</p></div><button disabled={busy} onClick={() => void togglePlan(p)} className="rounded-lg border border-orange-800 px-3 py-2 text-xs">{p.is_active ? 'Deactivate' : 'Activate'}</button></div>)}
     </section>
     <section className={`${panel} space-y-3`}>
       <h2 className="font-cinzel text-xl font-bold">Gift-card requests</h2>
@@ -120,7 +124,7 @@ export function AdminPaymentPanel({ batches }: { batches: Batch[] }) {
         const batch = batches.find(b => b.id === req.requested_batch_id);
         return <article key={req.id} className="space-y-3 rounded-xl border border-orange-950 p-4">
           <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="font-semibold">{req.profiles?.full_name || 'Student'} · {req.profiles?.email || req.student_id}</p><p className="mt-1 text-xs text-orange-100/50">Requested batch: {batch?.title || req.requested_batch_id} · {new Date(req.created_at).toLocaleString()}</p></div><span className={`rounded-full px-3 py-1 text-[10px] font-bold uppercase ${req.status === 'approved' ? 'bg-emerald-900/50 text-emerald-300' : req.status === 'rejected' ? 'bg-red-900/50 text-red-300' : 'bg-amber-900/50 text-amber-300'}`}>{req.status}</span></div>
-          <div className="rounded-lg bg-black/20 p-3 text-xs"><p className="font-semibold text-amber-300">{plan?.name || 'Plan unavailable'} · ₹{Number(plan?.price || 0).toLocaleString('en-IN')} · {plan?.validity_days || '—'} days</p><p className="mt-1 text-orange-100/60">Plan batches: {(plan?.batch_ids || []).map(id => batches.find(b => b.id === id)?.title || id).join(' + ')}</p><p className="mt-2 whitespace-pre-wrap break-words text-orange-50">Gift-card details: {req.giftcard_details}</p></div>
+          <div className="rounded-lg bg-black/20 p-3 text-xs"><p className="font-semibold text-amber-300">{plan?.name || 'Plan unavailable'} · ₹{Number(plan?.price || 0).toLocaleString('en-IN')} · {plan ? (Number(plan.validity_days) === 0 ? 'Lifetime access' : `${plan.validity_days} days`) : '—'}</p><p className="mt-1 text-orange-100/60">Plan batches: {(plan?.batch_ids || []).map(id => batches.find(b => b.id === id)?.title || id).join(' + ')}</p><p className="mt-2 whitespace-pre-wrap break-words text-orange-50">Gift-card details: {req.giftcard_details}</p></div>
           {req.status === 'rejected' && <p className="text-xs text-red-300">Rejection reason: {req.rejection_reason}</p>}
           {req.status === 'pending' && <div className="flex flex-wrap gap-2"><button disabled={busy} onClick={() => void approve(req)} className="flex items-center gap-1 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold"><Check size={14}/> Grant access</button><button disabled={busy} onClick={() => void reject(req)} className="flex items-center gap-1 rounded-lg border border-red-800 px-3 py-2 text-xs text-red-300"><XCircle size={14}/> Reject</button></div>}
         </article>;
