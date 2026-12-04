@@ -13,9 +13,58 @@ type PurchaseRequest = {
 const field = 'w-full rounded-xl border border-orange-900 bg-[var(--leo-input)] p-3 text-sm text-orange-50 outline-none focus:border-amber-500';
 const panel = 'rounded-2xl border border-orange-950 bg-[var(--leo-panel)] p-4 sm:p-6';
 
+const isImagePath = (value: string) =>
+  /\.(?:jpe?g|png|webp|gif|bmp)(?:[?#].*)?$/i.test(value.trim());
+
+function parseSubmissionDetails(raw: string) {
+  const fields: Array<{ label: string; value: string }> = [];
+  let imagePath = '';
+
+  const addValue = (label: string, value: unknown) => {
+    const stringValue = value == null ? '' : String(value);
+    if (!stringValue) return;
+    if (isImagePath(stringValue) || /^(?:image|photo|screenshot|payment[_ -]?screenshot)$/i.test(label.trim()) && stringValue) {
+      imagePath = stringValue.trim();
+      return;
+    }
+    fields.push({ label, value: stringValue });
+  };
+
+  if (!raw) return { fields, imagePath };
+
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      Object.entries(parsed).forEach(([key, value]) => addValue(key, value));
+      return { fields, imagePath };
+    }
+  } catch {
+    // The existing submission may be plain text rather than JSON.
+  }
+
+  raw.split(/\r?\n/).forEach((line) => {
+    if (!line.trim()) return;
+    if (isImagePath(line)) {
+      imagePath = line.trim();
+      return;
+    }
+    const separator = line.indexOf(':');
+    if (separator >= 0) {
+      const label = line.slice(0, separator).trim();
+      const value = line.slice(separator + 1);
+      addValue(label || 'Details', value);
+    } else {
+      fields.push({ label: 'Details', value: line });
+    }
+  });
+
+  return { fields, imagePath };
+}
+
 export function AdminPaymentPanel({ batches }: { batches: Batch[] }) {
   const [plans, setPlans] = useState<Plan[]>([]);
   const [requests, setRequests] = useState<PurchaseRequest[]>([]);
+  const [submissionImageUrls, setSubmissionImageUrls] = useState<Record<string, string>>({});
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [price, setPrice] = useState('');
@@ -35,8 +84,32 @@ export function AdminPaymentPanel({ batches }: { batches: Batch[] }) {
     ]);
     if (p.error || r.error || people.error) setError(p.error?.message || r.error?.message || people.error?.message || 'Could not load payment data.');
     const profileById = new Map((people.data || []).map((person: any) => [person.id, person]));
+    const loadedRequests = (r.data || []).map((request: any) => ({
+      ...request,
+      profiles: profileById.get(request.student_id) || null,
+    })) as PurchaseRequest[];
+
+    const imageUrls: Record<string, string> = {};
+    await Promise.all(loadedRequests.map(async (request: any) => {
+      const { imagePath } = parseSubmissionDetails(request.giftcard_details || '');
+      if (!imagePath) return;
+
+      // The payment-screenshots bucket is private; create a temporary URL
+      // without changing the student's original submitted value.
+      const storagePath = imagePath.replace(/^payment-screenshots\//, '');
+      const { data: signedImage, error: signedImageError } = await supabase
+        .storage
+        .from('payment-screenshots')
+        .createSignedUrl(storagePath, 60 * 60);
+
+      if (!signedImageError && signedImage?.signedUrl) {
+        imageUrls[request.id] = signedImage.signedUrl;
+      }
+    }));
+
     setPlans((p.data || []) as Plan[]);
-    setRequests((r.data || []).map((request: any) => ({ ...request, profiles: profileById.get(request.student_id) || null })) as PurchaseRequest[]);
+    setRequests(loadedRequests);
+    setSubmissionImageUrls(imageUrls);
     setBusy(false);
   };
   useEffect(() => { void load(); }, []);
@@ -211,7 +284,36 @@ export function AdminPaymentPanel({ batches }: { batches: Batch[] }) {
         const batch = batches.find(b => b.id === req.requested_batch_id);
         return <article key={req.id} className="space-y-3 rounded-xl border border-orange-950 p-4">
           <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="font-semibold">{req.profiles?.full_name || 'Student'} · {req.profiles?.email || req.student_id}</p><p className="mt-1 text-xs text-orange-100/50">Requested batch: {batch?.title || req.requested_batch_id} · {new Date(req.created_at).toLocaleString()}</p></div><span className={`rounded-full px-3 py-1 text-[10px] font-bold uppercase ${req.status === 'approved' ? 'bg-emerald-900/50 text-emerald-300' : req.status === 'rejected' ? 'bg-red-900/50 text-red-300' : 'bg-amber-900/50 text-amber-300'}`}>{req.status}</span></div>
-          <div className="rounded-lg bg-black/20 p-3 text-xs"><p className="font-semibold text-amber-300">{plan?.name || 'Plan unavailable'} · ₹{Number(plan?.price || 0).toLocaleString('en-IN')} · {validityLabel(plan?.validity_days)}</p><p className="mt-1 text-orange-100/60">Plan batches: {(plan?.batch_ids || []).map(id => batches.find(b => b.id === id)?.title || id).join(' + ')}</p><p className="mt-2 whitespace-pre-wrap break-words text-orange-50">Gift-card details: {req.giftcard_details}</p></div>
+          <div className="rounded-lg bg-black/20 p-3 text-xs">
+            <p className="font-semibold text-amber-300">{plan?.name || 'Plan unavailable'} · ₹{Number(plan?.price || 0).toLocaleString('en-IN')} · {validityLabel(plan?.validity_days)}</p>
+            <p className="mt-1 text-orange-100/60">Plan batches: {(plan?.batch_ids || []).map(id => batches.find(b => b.id === id)?.title || id).join(' + ')}</p>
+            <div className="mt-3 space-y-2">
+              <p className="font-semibold text-amber-300">Student submission</p>
+              {(() => {
+                const submission = parseSubmissionDetails(req.giftcard_details || '');
+                return <>
+                  {submission.fields.map((item, index) => (
+                    <div key={`${req.id}-${index}`} className="grid grid-cols-[minmax(90px,auto)_1fr] gap-3">
+                      <span className="text-orange-100/60">{item.label}:</span>
+                      <span className="whitespace-pre-wrap break-words text-orange-50">{item.value}</span>
+                    </div>
+                  ))}
+                  {submission.imagePath && (
+                    <div className="grid grid-cols-[minmax(90px,auto)_1fr] items-start gap-3">
+                      <span className="text-orange-100/60">Image:</span>
+                      {submissionImageUrls[req.id] ? (
+                        <a href={submissionImageUrls[req.id]} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 text-amber-300 underline underline-offset-2">
+                          View image ↗
+                        </a>
+                      ) : (
+                        <span className="text-orange-100/50">Image link unavailable. Check the private payment-screenshots bucket and its file path.</span>
+                      )}
+                    </div>
+                  )}
+                </>;
+              })()}
+            </div>
+          </div>
           {req.status === 'rejected' && <p className="text-xs text-red-300">Rejection reason: {req.rejection_reason}</p>}
           {req.status === 'pending' && <div className="flex flex-wrap gap-2"><button disabled={busy} onClick={() => void approve(req)} className="flex items-center gap-1 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold"><Check size={14}/> Grant access</button><button disabled={busy} onClick={() => void reject(req)} className="flex items-center gap-1 rounded-lg border border-red-800 px-3 py-2 text-xs text-red-300"><XCircle size={14}/> Reject</button></div>}
         </article>;
