@@ -25,11 +25,21 @@ export function PaymentPortal({ folder, userId, onClose }: { folder: CourseFolde
   const load = async () => {
     setLoading(true);
     const [p, r] = await Promise.all([
-      supabase.from('leo_payment_plans').select('*').eq('is_active', true).contains('batch_ids', [folder.id]).order('price'),
+      // Fetch active plans, then match batch IDs in the browser. This avoids
+      // PostgREST JSON/array containment differences between project schemas.
+      supabase.from('leo_payment_plans').select('*').eq('is_active', true).order('price'),
       supabase.from('leo_purchase_requests').select('id,status,rejection_reason,created_at,plan_id').eq('student_id', userId).eq('requested_batch_id', folder.id).order('created_at', { ascending: false }),
     ]);
-    if (p.error) { console.error('Payment plan loading failed:', p.error); setError('Plans could not be loaded. Please refresh or contact admin.'); }
-    else setPlans((p.data || []) as Plan[]);
+    if (p.error) {
+      console.error('Payment plan loading failed:', p.error);
+      setError(`Plans could not be loaded: ${p.error.message}`);
+      setPlans([]);
+    } else {
+      const matchingPlans = (p.data || []).filter((plan: any) =>
+        Array.isArray(plan.batch_ids) && plan.batch_ids.map(String).includes(String(folder.id))
+      );
+      setPlans(matchingPlans as Plan[]);
+    }
     if (r.error) console.error('Purchase request history loading failed:', r.error);
     else setRequests((r.data || []) as RequestRow[]);
     setLoading(false);
@@ -98,7 +108,7 @@ export function PaymentPortal({ folder, userId, onClose }: { folder: CourseFolde
           <div className="grid gap-3 sm:grid-cols-2">{plans.map(plan => <button type="button" key={plan.id} onClick={() => setSelected(plan.id)} className={`rounded-xl border p-4 text-left transition ${selected === plan.id ? 'border-[var(--leo-accent)] bg-[var(--leo-accent)]/10' : 'border-[var(--leo-accent)]/25 bg-[var(--leo-surface)] hover:border-[var(--leo-accent)]/50'}`}>
             <div className="flex items-start justify-between gap-2"><span className="font-semibold text-[var(--leo-text)]">{plan.name}</span><span className="font-mono text-lg font-bold text-[var(--leo-accent)]">₹{Number(plan.price).toLocaleString('en-IN')}</span></div>
             <p className="mt-1 text-xs text-[var(--leo-accent-soft)]">{plan.description}</p>
-            <p className="mt-3 flex items-center gap-1 text-xs text-[var(--leo-text)]"><Clock size={13}/> {Number(plan.validity_days) === 0 ? 'Lifetime access' : `${plan.validity_days} days access`}</p>
+            <p className="mt-3 flex items-center gap-1 text-xs text-[var(--leo-text)]"><Clock size={13}/> {plan.validity_days == null || Number(plan.validity_days) === 0 ? 'Lifetime access' : `${Number(plan.validity_days)} days access`}</p>
             <p className="mt-1 text-[11px] text-[var(--leo-accent-soft)]">Includes: {plan.batch_ids.length} batch{plan.batch_ids.length === 1 ? '' : 'es'}</p>
             {selected === plan.id && <p className="mt-2 text-xs font-bold text-[var(--leo-accent)]">✓ Selected</p>}
           </button>)}</div>}
