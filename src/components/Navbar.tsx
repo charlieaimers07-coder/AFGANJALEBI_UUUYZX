@@ -172,7 +172,7 @@ export const Navbar = ({
               aria-label="My Purchased Batches"
             >
               <PackageCheck className="h-4 w-4" />
-              <span className="hidden xl:inline font-mono text-xs">My Batches</span>
+              <span className="hidden xl:inline font-mono text-xs"></span>
               {purchasedBatchesCount > 0 && (
                 <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-orange-500 px-1 font-mono text-[10px] font-bold text-black">
                   {purchasedBatchesCount}
