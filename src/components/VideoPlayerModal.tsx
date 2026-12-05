@@ -367,7 +367,9 @@ export const VideoPlayerModal = ({
           {/* Main Video */}
           <div className="flex-1 flex flex-col bg-black">
             <div className="relative w-full aspect-video bg-black flex items-center justify-center overflow-hidden border-b border-zinc-900">
+              <style>{`@keyframes leoWatermarkDrift { 0%{top:8%;left:7%} 20%{top:68%;left:68%} 40%{top:18%;left:74%} 60%{top:72%;left:16%} 80%{top:40%;left:48%} 100%{top:8%;left:7%} } .leo-video-watermark{position:absolute;z-index:5;pointer-events:none;display:flex;flex-direction:column;gap:2px;max-width:42%;padding:5px 8px;border-radius:5px;background:rgba(0,0,0,.12);color:rgba(255,255,255,.30);font:600 10px/1.25 ui-monospace,monospace;text-shadow:0 1px 3px rgba(0,0,0,.45);animation:leoWatermarkDrift 37s ease-in-out infinite alternate;user-select:none}`}</style>
               {streamUrl ? (
+                <>
                 <video
                   key={streamUrl}
                   ref={videoRef}
@@ -401,6 +403,11 @@ export const VideoPlayerModal = ({
                   }}
                   onPause={() => setIsPlaying(false)}
                 />
+                <div className="leo-video-watermark" aria-hidden="true">
+                  <span>{profile?.full_name || 'LEO STUDENT'}</span>
+                  <span>{profile?.email || ''}</span>
+                </div>
+                </>
               ) : (
                 <div className="p-6 text-center text-sm text-amber-200">
                   {streamError || 'Preparing secure Telegram stream…'}
