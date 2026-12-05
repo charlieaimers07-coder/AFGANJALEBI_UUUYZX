@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { getLeoGateway } from '../lib/gateway';
 import { CourseFolder, NoteItem } from '../types';
 import {
   X, Download, ZoomIn, ZoomOut, FileText, Check, Share2,
@@ -72,7 +73,7 @@ export const PdfViewerModal = ({ note, folder, onClose }: PdfViewerModalProps) =
       };
     }
 
-    const gateway = (import.meta.env.VITE_LEO_GATEWAY_URL || '').replace(/\/+$/, '');
+    const gateway = getLeoGateway(folder?.folderId || folder?.id, folder?.streamingGatewayUrl);
     const mediaPath = rawUrl.split('?')[0].split('#')[0];
     const parts = mediaPath.split('/').filter(Boolean);
 

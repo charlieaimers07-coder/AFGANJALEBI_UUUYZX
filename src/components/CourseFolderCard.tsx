@@ -47,8 +47,8 @@ export const CourseFolderCard = ({
                 {folder.badge}
               </span>
             )}
-            <span className="text-[9px] font-mono tracking-wider px-2 py-0.5 rounded border border-cyan-700/50 bg-cyan-950/60 text-cyan-200 font-semibold uppercase">{folder.deliveryType || 'Recorded'}</span>
-            <span className={`text-[9px] font-mono tracking-wider px-2 py-0.5 rounded border font-semibold uppercase ${folder.accessType === 'Free' ? 'border-emerald-700/50 bg-emerald-950/60 text-emerald-200' : 'border-amber-700/50 bg-amber-950/60 text-amber-200'}`}>{folder.accessType || 'Paid'}</span>
+            <span className="leo-batch-label leo-batch-label--format">{folder.deliveryType || 'Recorded'}</span>
+            <span className={`leo-batch-label ${folder.accessType === 'Free' ? 'leo-batch-label--free' : 'leo-batch-label--paid'}`}>{folder.accessType || 'Paid'}</span>
           </div>
 
           <button

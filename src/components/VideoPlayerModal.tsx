@@ -7,6 +7,7 @@ import {
   ChevronRight, ChevronLeft, Send, FileText
 } from 'lucide-react';
 import { playClickSound } from '../utils/audioFeedback';
+import { getLeoGateway } from '../lib/gateway';
 
 const formatDuration = (raw: string | number | undefined): string => {
   if (raw === undefined || raw === null || raw === '') {
@@ -57,6 +58,15 @@ export const VideoPlayerModal = ({
   const [activeTab, setActiveTab] = useState<'playlist' | 'notes'>('playlist');
   const [streamUrl, setStreamUrl] = useState('');
   const [streamError, setStreamError] = useState('');
+  const [watermarkPosition, setWatermarkPosition] = useState(0);
+  const watermarkPositions = [{ top: '8%', left: '7%' }, { top: '68%', left: '67%' }, { top: '18%', left: '74%' }, { top: '70%', left: '14%' }, { top: '42%', left: '45%' }];
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setWatermarkPosition(current => (current + 1 + Math.floor(Math.random() * (watermarkPositions.length - 1))) % watermarkPositions.length);
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const activeTokenRef = useRef('');
@@ -68,7 +78,7 @@ export const VideoPlayerModal = ({
     let refreshTimer: number | undefined;
     let authSubscription: { unsubscribe: () => void } | undefined;
 
-    const gateway = (import.meta.env.VITE_LEO_GATEWAY_URL || '').replace(/\/$/, '');
+    const gateway = getLeoGateway(folder?.folderId || folder?.id, folder?.streamingGatewayUrl);
     const raw = lecture?.videoUrl || '';
 
     setStreamUrl('');
@@ -192,7 +202,7 @@ export const VideoPlayerModal = ({
     if (!lecture || profile?.role === 'admin') return;
 
     let active = true;
-    const gateway = (import.meta.env.VITE_LEO_GATEWAY_URL || '').replace(/\/$/, '');
+    const gateway = getLeoGateway(folder?.folderId || folder?.id, folder?.streamingGatewayUrl);
     securityTriggeredRef.current = false;
 
     const reportAndSignOut = async (reason: 'developer_tools' | 'unsupported_browser') => {
@@ -367,7 +377,7 @@ export const VideoPlayerModal = ({
           {/* Main Video */}
           <div className="flex-1 flex flex-col bg-black">
             <div className="relative w-full aspect-video bg-black flex items-center justify-center overflow-hidden border-b border-zinc-900">
-              <style>{`@keyframes leoWatermarkDrift { 0%{top:8%;left:7%} 20%{top:68%;left:68%} 40%{top:18%;left:74%} 60%{top:72%;left:16%} 80%{top:40%;left:48%} 100%{top:8%;left:7%} } .leo-video-watermark{position:absolute;z-index:5;pointer-events:none;display:flex;flex-direction:column;gap:2px;max-width:42%;padding:5px 8px;border-radius:5px;background:rgba(0,0,0,.12);color:rgba(255,255,255,.30);font:600 10px/1.25 ui-monospace,monospace;text-shadow:0 1px 3px rgba(0,0,0,.45);animation:leoWatermarkDrift 37s ease-in-out infinite alternate;user-select:none}`}</style>
+              <style>{`.leo-video-watermark{position:absolute;z-index:5;pointer-events:none;display:flex;flex-direction:column;gap:2px;max-width:42%;padding:5px 8px;border-radius:5px;background:rgba(0,0,0,.12);color:rgba(255,255,255,.30);font:600 10px/1.25 ui-monospace,monospace;text-shadow:0 1px 3px rgba(0,0,0,.45);user-select:none}`}</style>
               {streamUrl ? (
                 <>
                 <video
@@ -403,7 +413,7 @@ export const VideoPlayerModal = ({
                   }}
                   onPause={() => setIsPlaying(false)}
                 />
-                <div className="leo-video-watermark" aria-hidden="true">
+                <div className="leo-video-watermark" style={watermarkPositions[watermarkPosition]} aria-hidden="true">
                   <span>{profile?.full_name || 'LEO STUDENT'}</span>
                   <span>{profile?.email || ''}</span>
                 </div>
