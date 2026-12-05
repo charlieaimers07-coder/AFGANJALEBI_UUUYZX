@@ -7,7 +7,7 @@ import hashlib
 import base64
 import uuid
 from datetime import datetime, timezone, timedelta
-from typing import Optional
+from typing import List, Optional
 
 import httpx
 from fastapi import FastAPI, HTTPException, Header, Request
@@ -678,6 +678,45 @@ def clean_title(value):
     return str(value or "").strip()
 
 
+def format_import_caption(raw_caption, fallback_name, mode="custom", display_fields=None):
+    """Format Telegram captions using administrator-selected, dynamically named fields."""
+    raw = clean_title(raw_caption)
+    lines = [line.strip() for line in raw.splitlines() if line.strip()]
+    parsed = {}
+    for line in lines:
+        # Accept any non-empty label before a colon, not just a fixed set of labels.
+        match = re.match(r"^\s*([^:\n]{1,80}?)\s*:\s*(.*?)\s*$", line)
+        if match:
+            parsed[match.group(1).strip().casefold()] = match.group(2).strip()
+
+    # Keep legacy modes working for older clients/configurations.
+    title = parsed.get("title") or (lines[0][:160] if lines else fallback_name)
+    if mode == "full":
+        return raw[:500] or fallback_name
+    if mode == "index_title" and parsed.get("index"):
+        return f"Index: {parsed['index']}\nTitle: {title}"
+    if mode == "topic_title" and parsed.get("topic"):
+        return f"Topic: {parsed['topic']}\nTitle: {title}"
+    if mode == "batch_title" and parsed.get("batch"):
+        return f"Batch: {parsed['batch']}\nTitle: {title}"
+
+    selected = display_fields or ["Title"]
+    output = []
+    seen = set()
+    for field_name in selected:
+        label = str(field_name or "").strip().rstrip(":")
+        key = label.casefold()
+        if not label or key in seen:
+            continue
+        seen.add(key)
+        value = parsed.get(key)
+        if key == "title" and not value:
+            value = title
+        if value:
+            output.append(f"{label}: {value}")
+    return "\n".join(output)[:500] or title or fallback_name
+
+
 # =========================================================
 # TELEGRAM IMPORT REQUEST
 # =========================================================
@@ -687,6 +726,9 @@ class ImportRequest(BaseModel):
     batch_id: str
     limit: int = 500
     subject_keyword: Optional[str] = None
+    caption_mode: str = "custom"
+    caption_fields: List[str] = ["Index", "Title", "Topic", "Batch"]
+    display_fields: List[str] = ["Title"]
 
 
 # =========================================================
@@ -978,10 +1020,11 @@ async def import_group(
 
         caption = clean_title(msg.message)
 
-        title = (
-            caption.splitlines()[0][:160]
-            if caption
-            else meta["file_name"]
+        title = format_import_caption(
+            caption,
+            meta["file_name"],
+            payload.caption_mode,
+            payload.display_fields,
         )
 
         # PDFs and HTML documents go into batch.notes.
@@ -1597,8 +1640,8 @@ async def stream_media(
     # Basic browser-context restriction: a copied URL opened as a normal
     # document is rejected. These headers are useful deterrents, not DRM.
     fetch_dest = request.headers.get("sec-fetch-dest", "").lower()
-    if fetch_dest != "video":
-        raise HTTPException(403, "Media links can only be used in the LEO video player")
+    if fetch_dest not in {"video", "iframe"}:
+        raise HTTPException(403, "Media links can only be used in the LEO media viewer")
 
     origin = request.headers.get("origin", "").rstrip("/")
     referer = request.headers.get("referer", "")
@@ -1653,6 +1696,13 @@ async def stream_media(
             )
 
         meta = file_meta(msg)
+
+        # Documents are allowed only inside the PDF/HTML iframe viewer;
+        # videos remain restricted to the native video element.
+        if fetch_dest == "iframe" and (not meta or meta.get("kind") not in ("pdf", "html")):
+            raise HTTPException(403, "Only PDF and HTML documents can open in the document viewer")
+        if fetch_dest == "video" and meta and meta.get("kind") in ("pdf", "html"):
+            raise HTTPException(403, "Open this file in the LEO document viewer")
 
         if meta:
             mime = meta["mime_type"]
