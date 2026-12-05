@@ -380,9 +380,10 @@ export const VideoPlayerModal = ({
               <style>{`
                 /* Watermark appearance controls: edit these three values to customize it. */
                 :root {
-                  --leo-watermark-color: #000000;
+                  --leo-watermark-color: #252323;
                   --leo-watermark-opacity: 0.92;
-                  --leo-watermark-background: rgba(255, 255, 255, 0.82);
+                  --leo-watermark-background: rgba(216, 216, 216, 0.66);
+                  --leo-watermark-backgroundopacity: 0.50;
                 }
                 .leo-video-watermark {
                   position: absolute;
