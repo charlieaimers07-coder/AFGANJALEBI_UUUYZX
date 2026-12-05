@@ -661,33 +661,67 @@ async def telegram_import(
     if payload.limit < 1 or payload.limit > 2000:
         raise HTTPException(400, "Import limit must be between 1 and 2000")
 
+    # Load the existing batch. This project stores lectures and PDFs inside
+    # batches.chapters and batches.notes, not in separate database tables.
+    batch_rows = await db_request(
+        "GET",
+        "batches",
+        headers,
+        params={
+            "id": f"eq.{payload.batch_id}",
+            "select": "id,chapters,notes,total_lectures,total_notes",
+            "limit": "1",
+        },
+    )
+    if not batch_rows:
+        raise HTTPException(404, "Target batch was not found.")
+
+    batch = batch_rows[0]
+    chapters = batch.get("chapters") or []
+    notes_list = batch.get("notes") or []
+    if not isinstance(chapters, list):
+        chapters = []
+    if not isinstance(notes_list, list):
+        notes_list = []
+
     try:
         entity = await client.get_entity(int(payload.chat_id))
     except Exception:
         raise HTTPException(404, "Telegram group or channel not found")
 
     is_broadcast_channel = is_broadcast(entity)
-
-    # Fetch newest messages first, then reverse them so they are imported
-    # in chronological order.
-    messages = []
-    async for msg in client.iter_messages(
-        entity,
-        limit=payload.limit,
-    ):
-        messages.append(msg)
-
-    messages.reverse()
-
-    current_subject = None
     channel_default_subject = clean_title(
         getattr(entity, "title", None) or "Telegram Channel"
     )
+
+    # Fetch newest messages first, then reverse to import chronologically.
+    messages = []
+    async for msg in client.iter_messages(entity, limit=payload.limit):
+        messages.append(msg)
+    messages.reverse()
+
+    current_subject = None
     imported = 0
     skipped = 0
-    subjects = 0
-    lectures = 0
-    notes = 0
+    subjects_created = set()
+    lectures_added = 0
+    notes_added = 0
+
+    # Build a set of already imported Telegram message IDs to avoid duplicates.
+    existing_message_keys = set()
+    for chapter in chapters:
+        for lecture in (chapter.get("lectures") or []):
+            tg = lecture.get("telegram") or {}
+            if tg.get("chat_id") and tg.get("message_id") is not None:
+                existing_message_keys.add(
+                    (str(tg["chat_id"]), int(tg["message_id"]))
+                )
+    for note in notes_list:
+        tg = note.get("telegram") or {}
+        if tg.get("chat_id") and tg.get("message_id") is not None:
+            existing_message_keys.add(
+                (str(tg["chat_id"]), int(tg["message_id"]))
+            )
 
     for msg in messages:
         if not msg:
@@ -697,12 +731,8 @@ async def telegram_import(
         text = message_text(msg)
         meta = file_meta(msg)
 
-        # Ignore service messages and empty messages.
-        if not text and not meta:
-            skipped += 1
-            continue
-
-        # Determine whether this message starts a new website subject.
+        # Text-only messages can create subjects only when the channel option
+        # is enabled. Otherwise they are ignored completely.
         subject, thread_id = get_message_subject(
             msg,
             entity,
@@ -710,21 +740,9 @@ async def telegram_import(
             payload.create_channel_topics,
         )
 
-        # A broadcast channel without per-text topics uses one channel-level
-        # topic. Text-only posts themselves are never imported as media.
-        if (
-            is_broadcast_channel
-            and not payload.create_channel_topics
-            and getattr(msg, "media", None)
-            and not subject
-        ):
-            subject = channel_default_subject
-
         if subject:
             current_subject = clean_title(subject)
-            subjects += 1
-
-            # A text-only topic-heading post is not itself imported as a lecture.
+            subjects_created.add(current_subject)
             if not meta:
                 skipped += 1
                 continue
@@ -733,91 +751,135 @@ async def telegram_import(
             current_subject = f"Telegram topic {thread_id}"
 
         if not meta:
-            # Standalone text messages are only topic headings when the
-            # channel-topic option is enabled. Other text-only messages are
-            # ignored and do not become lectures or PDFs.
             skipped += 1
             continue
 
-        if payload.subject_keyword:
-            searchable = " ".join(
-                [
-                    text,
-                    current_subject or "",
-                    getattr(entity, "title", "") or "",
-                ]
-            ).lower()
-
-            if payload.subject_keyword.lower() not in searchable:
-                skipped += 1
-                continue
+        # With the channel-topic option OFF, all media goes into one topic
+        # named after the channel. Text-only posts are not imported.
+        if is_broadcast_channel and not payload.create_channel_topics:
+            current_subject = channel_default_subject
 
         if not current_subject:
             current_subject = clean_title(
                 getattr(entity, "title", None) or "Telegram Imports"
             )
 
-        caption_values = parse_caption_fields(
-            text,
-            payload.caption_fields,
-        )
+        if payload.subject_keyword:
+            searchable = " ".join(
+                [text, current_subject, getattr(entity, "title", "") or ""]
+            ).lower()
+            if payload.subject_keyword.lower() not in searchable:
+                skipped += 1
+                continue
 
+        message_key = (str(payload.chat_id), int(msg.id))
+        if message_key in existing_message_keys:
+            skipped += 1
+            continue
+
+        caption_values = parse_caption_fields(text, payload.caption_fields)
         title = (
             caption_values.get("Title")
             or meta.get("filename")
             or f"Telegram message {msg.id}"
         )
-
         display_caption = []
-        for field in payload.display_fields:
-            value = caption_values.get(field)
-
+        for field_name in payload.display_fields:
+            value = caption_values.get(field_name)
             if value:
-                display_caption.append(f"{field}: {value}")
-
+                display_caption.append(f"{field_name}: {value}")
         if not display_caption and text:
             display_caption = [text[:1000]]
+        caption = "\n".join(display_caption)
 
-        row = {
-            "batch_id": payload.batch_id,
-            "subject": current_subject,
-            "title": clean_title(title),
-            "caption": "\n".join(display_caption),
-            "telegram_chat_id": str(payload.chat_id),
-            "telegram_message_id": int(msg.id),
-            "telegram_file_kind": meta["kind"],
-            "telegram_file_name": meta["filename"],
-            "telegram_mime_type": meta["mime_type"],
-            "created_at": datetime.now(timezone.utc).isoformat(),
+        telegram_ref = {
+            "provider": "telegram",
+            "chat_id": str(payload.chat_id),
+            "message_id": int(msg.id),
+            "batch_id": str(payload.batch_id),
         }
-
-        # Store the imported Telegram message metadata in the existing
-        # catalogue table. Existing schema fields are retained.
-        table = (
-            "notes"
-            if meta["kind"] == "pdf"
-            else "lectures"
-        )
-
-        result = await db_request(
-            "POST",
-            table,
-            headers,
-            body=row,
-        )
-
-        imported += 1
+        media_path = f"/media/001/{payload.chat_id}/{msg.id}"
 
         if meta["kind"] == "pdf":
-            notes += 1
+            notes_list.append({
+                "id": str(uuid.uuid4()),
+                "title": clean_title(title),
+                "topic": current_subject,
+                "chapter": current_subject,
+                "pages": 0,
+                "fileSize": "",
+                "badge": "PDF NOTES",
+                "downloadUrl": media_path,
+                "mimeType": "application/pdf",
+                "fileType": "pdf",
+                "fileName": meta.get("filename") or "document.pdf",
+                "telegram": telegram_ref,
+                "caption": caption,
+            })
+            notes_added += 1
+        elif meta["kind"] == "video":
+            chapter = next(
+                (item for item in chapters
+                 if clean_title(item.get("name")) == current_subject),
+                None,
+            )
+            if chapter is None:
+                chapter = {"name": current_subject, "lectures": []}
+                chapters.append(chapter)
+                subjects_created.add(current_subject)
+
+            lecture_list = chapter.get("lectures")
+            if not isinstance(lecture_list, list):
+                lecture_list = []
+                chapter["lectures"] = lecture_list
+
+            lecture_list.append({
+                "id": str(uuid.uuid4()),
+                "title": clean_title(title),
+                "duration": "",
+                "chapter": current_subject,
+                "topic": current_subject,
+                "videoUrl": media_path,
+                "mimeType": meta.get("mime_type") or "video/mp4",
+                "telegram": telegram_ref,
+                "caption": caption,
+            })
+            lectures_added += 1
         else:
-            lectures += 1
+            # Unsupported document types are deliberately not inserted into
+            # the lecture list as if they were videos or PDFs.
+            skipped += 1
+            continue
+
+        existing_message_keys.add(message_key)
+        imported += 1
+
+    total_lectures = sum(
+        len(chapter.get("lectures") or [])
+        for chapter in chapters
+        if isinstance(chapter, dict)
+    )
+
+    update_result = await db_request(
+        "PATCH",
+        "batches",
+        headers,
+        params={"id": f"eq.{payload.batch_id}"},
+        body={
+            "chapters": chapters,
+            "notes": notes_list,
+            "total_lectures": total_lectures,
+            "total_notes": len(notes_list),
+        },
+    )
 
     return {
         "ok": True,
         "imported": imported,
         "skipped": skipped,
-        "subjects": subjects,
-        "lectures": lectures,
-        "notes": notes,
+        "subjects": len(subjects_created),
+        "lectures": lectures_added,
+        "notes": notes_added,
+        "total_lectures": total_lectures,
+        "total_notes": len(notes_list),
     }
