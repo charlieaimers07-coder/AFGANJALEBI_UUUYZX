@@ -12,6 +12,8 @@ import {
   Send,
   ExternalLink,
   PackageCheck,
+  Maximize,
+  Minimize,
 } from 'lucide-react';
 
 import { useAuth } from '../context/AuthContext';
@@ -58,6 +60,43 @@ export const Navbar = ({
 
     const [showContact, setShowContact] = useState(false);
   const contactRef = useRef<HTMLDivElement>(null);
+
+  const [isFullscreen, setIsFullscreen] = useState(false);
+const [fsSupported, setFsSupported] = useState(false);
+
+useEffect(() => {
+  const el = document.documentElement as any;
+  setFsSupported(!!(el.requestFullscreen || el.webkitRequestFullscreen));
+
+  const onChange = () => {
+    const d = document as any;
+    setIsFullscreen(!!(document.fullscreenElement || d.webkitFullscreenElement));
+  };
+
+  document.addEventListener('fullscreenchange', onChange);
+  document.addEventListener('webkitfullscreenchange', onChange);
+  onChange();
+
+  return () => {
+    document.removeEventListener('fullscreenchange', onChange);
+    document.removeEventListener('webkitfullscreenchange', onChange);
+  };
+}, []);
+
+const toggleFullscreen = async () => {
+  playClickSound();
+  const d = document as any;
+  const el = document.documentElement as any;
+  try {
+    if (document.fullscreenElement || d.webkitFullscreenElement) {
+      await (document.exitFullscreen?.() ?? d.webkitExitFullscreen?.());
+    } else {
+      await (el.requestFullscreen?.() ?? el.webkitRequestFullscreen?.());
+    }
+  } catch (err) {
+    console.error('Fullscreen error:', err);
+  }
+};
 
   useEffect(() => {
     if (!showContact) return;
@@ -288,6 +327,28 @@ export const Navbar = ({
             <LogOut className="w-4 h-4" />
           </button>
 
+          {/* Fullscreen */}
+          {fsSupported && (
+          <button
+            onClick={() => {
+              void toggleFullscreen();
+            }}
+            className={`p-2 rounded-lg border transition-colors ${
+              isFullscreen
+                ? 'border-orange-500/70 bg-orange-950/40 text-amber-300'
+                : 'border-orange-900/40 bg-zinc-950/80 text-zinc-400 hover:text-amber-300 hover:border-orange-600/50'
+            }`}
+            title={isFullscreen ? 'Exit Fullscreen (Esc)' : 'Enter Fullscreen'}
+            aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+          >
+            {isFullscreen ? (
+              <Minimize className="w-4 h-4" />
+            ) : (
+              <Maximize className="w-4 h-4" />
+            )}
+          </button>
+          )}
+          
           {/* Audio */}
           <button
             onClick={() => {
