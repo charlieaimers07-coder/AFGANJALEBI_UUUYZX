@@ -729,6 +729,7 @@ class ImportRequest(BaseModel):
     caption_mode: str = "custom"
     caption_fields: List[str] = ["Index", "Title", "Topic", "Batch"]
     display_fields: List[str] = ["Title"]
+    create_channel_topics: bool = False
 
 
 # =========================================================
@@ -756,6 +757,7 @@ async def chats(
                     None,
                 ),
                 "unread_count": dialog.unread_count,
+                "is_channel": bool(getattr(dialog.entity, "broadcast", False) and not getattr(dialog.entity, "megagroup", False)),
             })
 
     return result
@@ -822,14 +824,20 @@ async def import_group(
             payload.chat_id
         )
 
+    # Telethon returns newest messages first by default. Fetch the newest N,
+    # then reverse the in-memory list so headings/topics are applied chronologically.
     messages = []
-
     async for msg in client.iter_messages(
         entity,
         limit=max(1, min(payload.limit, 2000)),
-        reverse=True,
     ):
         messages.append(msg)
+    messages.reverse()
+
+    is_broadcast_channel = bool(
+        getattr(entity, "broadcast", False)
+        and not getattr(entity, "megagroup", False)
+    )
 
     # Telegram forum topic root ID -> topic name.
     topic_names = {}
@@ -914,32 +922,23 @@ async def import_group(
         if subject:
             current_subject = subject
 
-        # Ordinary group text headings.
+        # Standalone text posts can act as website topics. The new toggle is
+        # deliberately channel-only; group heading behaviour remains unchanged.
         if (
             not subject
             and not topic_id
             and not getattr(msg, "action", None)
             and not getattr(msg, "media", None)
         ):
-            text = clean_title(
-                getattr(msg, "message", "")
-            )
-
-            if (
-                text
-                and len(text) <= 100
-                and not text.startswith("http")
-            ):
-                heading = re.sub(
-                    r"^[\W_\d]+",
-                    "",
-                    text,
-                ).strip()
-
+            text = clean_title(getattr(msg, "message", ""))
+            make_channel_topic = is_broadcast_channel and payload.create_channel_topics
+            is_legacy_group_heading = (not is_broadcast_channel and len(text) <= 100)
+            if text and not text.startswith("http") and (make_channel_topic or is_legacy_group_heading):
+                heading = re.sub(r"^[\W_\d]+", "", text).strip()
                 if heading:
+                    heading = heading[:180]
                     subject = heading
                     current_subject = heading
-
                     heading_topics[int(msg.id)] = heading
 
         if subject:
