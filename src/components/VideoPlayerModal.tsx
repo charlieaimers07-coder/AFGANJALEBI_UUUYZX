@@ -381,7 +381,7 @@ export const VideoPlayerModal = ({
                 /* Watermark appearance controls: edit these three values to customize it. */
                 :root {
                   --leo-watermark-color: #252323;
-                  --leo-watermark-opacity: 0.92;
+                  --leo-watermark-opacity: 0.75;
                   --leo-watermark-background: rgba(216, 216, 216, 0.66);
                   --leo-watermark-backgroundopacity: 0.25;
                 }
