@@ -136,3 +136,9 @@
 .page-in {
   animation: pageIn 0.45s ease-out both;
 }
+
+/* Batch metadata badges inherit the active LEO theme. */
+.leo-batch-label { display:inline-flex; align-items:center; border:1px solid color-mix(in srgb, var(--leo-accent) 48%, transparent); border-radius:9999px; padding:2px 8px; font:600 9px/1.35 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing:.08em; text-transform:uppercase; color:var(--leo-text); background:color-mix(in srgb, var(--leo-accent) 13%, var(--leo-panel)); }
+.leo-batch-label--format { color:var(--leo-accent-soft); border-color:color-mix(in srgb, var(--leo-accent) 55%, transparent); background:color-mix(in srgb, var(--leo-accent) 16%, var(--leo-panel)); }
+.leo-batch-label--free { color:var(--leo-text); border-color:color-mix(in srgb, #16a34a 55%, var(--leo-accent)); background:color-mix(in srgb, #16a34a 13%, var(--leo-panel)); }
+.leo-batch-label--paid { color:var(--leo-text); border-color:color-mix(in srgb, var(--leo-accent-2) 55%, transparent); background:color-mix(in srgb, var(--leo-accent-2) 13%, var(--leo-panel)); }
