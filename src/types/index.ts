@@ -45,6 +45,7 @@ export interface NoteItem {
 export interface CourseFolder {
   id: string;
   folderId?: string;
+  streamingGatewayUrl?: string | null;
   code: string;
   title: string;
   faculty: string;
@@ -63,8 +64,6 @@ export interface CourseFolder {
   studentsEnrolled: string;
 
   telegramGroup?: string;
-  deliveryType?: 'Live' | 'Recorded';
-  accessType?: 'Paid' | 'Free';
 
   chapters: {
     name: string;
