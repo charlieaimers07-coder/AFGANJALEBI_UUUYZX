@@ -34,6 +34,8 @@ export function AdminPage() {
   const [batchFaculty, setBatchFaculty] = useState('');
   const [batchDescription, setBatchDescription] = useState('');
   const [batchImageUrl, setBatchImageUrl] = useState('');
+  const [batchDeliveryType, setBatchDeliveryType] = useState<'Live' | 'Recorded'>('Recorded');
+  const [batchAccessType, setBatchAccessType] = useState<'Paid' | 'Free'>('Paid');
   const [batchChapters, setBatchChapters] = useState(defaultChapters);
   const [batchNotes, setBatchNotes] = useState(defaultNotes);
   const [subjectDraft, setSubjectDraft] = useState('');
@@ -106,19 +108,19 @@ export function AdminPage() {
     const parent = folders.find(f => f.id === batchFolder); if (!parent) { setError('Choose a valid folder.'); return; }
     const totalLectures = chapters.reduce((n, ch) => n + (Array.isArray(ch?.lectures) ? ch.lectures.length : 0), 0);
     await run(async () => {
-      const payload = { id, folder_id: parent.id, code: batchCode.trim(), title: batchTitle.trim(), faculty: batchFaculty.trim() || parent.name, category: parent.slug, category_name: parent.name, description: batchDescription.trim(), image_url: batchImageUrl.trim() || null, tag: batchCode.trim(), total_lectures: totalLectures, total_notes: notes.length, chapters, notes };
+      const payload = { id, folder_id: parent.id, code: batchCode.trim(), title: batchTitle.trim(), faculty: batchFaculty.trim() || parent.name, category: parent.slug, category_name: parent.name, description: batchDescription.trim(), image_url: batchImageUrl.trim() || null, delivery_type: batchDeliveryType, access_type: batchAccessType, tag: batchCode.trim(), total_lectures: totalLectures, total_notes: notes.length, chapters, notes };
       const result = editingBatchId
         ? await supabase.from('batches').update(payload).eq('id', editingBatchId)
         : await supabase.from('batches').insert({ ...payload, is_active: true });
       if (result.error) throw new Error(friendlyError(result.error.message));
       await logAction(editingBatchId ? 'batch_updated' : 'batch_created', undefined, id, { title: batchTitle.trim(), folder: parent.name });
-      setSelectedCatalogueBatchId(id); setEditingBatchId(null); setBatchId(''); setBatchTitle(''); setBatchCode(''); setBatchFaculty(''); setBatchDescription(''); setBatchImageUrl(''); setBatchChapters(defaultChapters); setBatchNotes(defaultNotes); setMessage(editingBatchId ? 'Batch updated.' : 'Batch created with chapters, lectures and notes.'); await loadData();
+      setSelectedCatalogueBatchId(id); setEditingBatchId(null); setBatchId(''); setBatchTitle(''); setBatchCode(''); setBatchFaculty(''); setBatchDescription(''); setBatchImageUrl(''); setBatchDeliveryType('Recorded'); setBatchAccessType('Paid'); setBatchChapters(defaultChapters); setBatchNotes(defaultNotes); setMessage(editingBatchId ? 'Batch updated.' : 'Batch created with chapters, lectures and notes.'); await loadData();
     });
   };
   const editBatch = async (b: any) => {
     const { data, error: e } = await supabase.from('batches').select('*').eq('id', b.id).single();
     if (e || !data) { setError(friendlyError(e?.message || 'Could not load this batch.')); return; }
-    setSelectedFolderId(data.folder_id || ''); setSelectedCatalogueBatchId(data.id); setEditingBatchId(data.id); setBatchFolder(data.folder_id || ''); setBatchId(data.id); setBatchTitle(data.title || ''); setBatchCode(data.code || ''); setBatchFaculty(data.faculty || ''); setBatchDescription(data.description || ''); setBatchImageUrl(data.image_url || '');
+    setSelectedFolderId(data.folder_id || ''); setSelectedCatalogueBatchId(data.id); setEditingBatchId(data.id); setBatchFolder(data.folder_id || ''); setBatchId(data.id); setBatchTitle(data.title || ''); setBatchCode(data.code || ''); setBatchFaculty(data.faculty || ''); setBatchDescription(data.description || ''); setBatchImageUrl(data.image_url || ''); setBatchDeliveryType(data.delivery_type === 'Live' ? 'Live' : 'Recorded'); setBatchAccessType(data.access_type === 'Free' ? 'Free' : 'Paid');
     setBatchChapters(JSON.stringify(data.chapters || [], null, 2)); setBatchNotes(JSON.stringify(data.notes || [], null, 2));
     setMessage(`Editing ${data.title}. Update the form and save changes.`);
     document.getElementById('batch-editor')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -290,7 +292,7 @@ export function AdminPage() {
               <button onClick={() => void toggleBatch(b)} className="rounded border border-amber-900 px-2 py-1 text-[10px] text-amber-300">{b.is_active ? 'Active' : 'Inactive'}</button>
               <button onClick={() => void deleteBatch(b)} className="rounded p-2 text-red-300"><Trash2 size={14}/></button>
             </div>)}</div>
-            <button onClick={() => { setEditingBatchId(null); setSelectedCatalogueBatchId(''); setBatchFolder(selectedFolderId); setBatchId(''); setBatchTitle(''); setBatchCode(''); setBatchFaculty(''); setBatchDescription(''); setBatchImageUrl(''); setBatchChapters('[]'); setBatchNotes('[]'); }} className="rounded-lg border border-amber-800 px-3 py-2 text-xs text-amber-300"><Plus size={13} className="inline"/> Add batch to this folder</button>
+            <button onClick={() => { setEditingBatchId(null); setSelectedCatalogueBatchId(''); setBatchFolder(selectedFolderId); setBatchId(''); setBatchTitle(''); setBatchCode(''); setBatchFaculty(''); setBatchDescription(''); setBatchImageUrl(''); setBatchDeliveryType('Recorded'); setBatchAccessType('Paid'); setBatchChapters('[]'); setBatchNotes('[]'); }} className="rounded-lg border border-amber-800 px-3 py-2 text-xs text-amber-300"><Plus size={13} className="inline"/> Add batch to this folder</button>
           </>}
         </div>
       </div>
@@ -304,6 +306,8 @@ export function AdminPage() {
           <textarea value={batchDescription} onChange={e => setBatchDescription(e.target.value)} placeholder="Batch description" rows={2} className={field}/>
           <input value={batchImageUrl} onChange={e => setBatchImageUrl(e.target.value)} placeholder="Batch background image URL (optional)" className={field}/>
           <p className="text-[11px] text-orange-100/40">Paste a public image URL. The image appears softly behind the batch card.</p>
+          <label className="text-xs text-amber-300">Batch format<select value={batchDeliveryType} onChange={e => setBatchDeliveryType(e.target.value as 'Live' | 'Recorded')} className={field + ' mt-2'}><option value="Live">Live</option><option value="Recorded">Recorded</option></select></label>
+          <label className="text-xs text-amber-300">Access type<select value={batchAccessType} onChange={e => setBatchAccessType(e.target.value as 'Paid' | 'Free')} className={field + ' mt-2'}><option value="Paid">Paid</option><option value="Free">Free</option></select></label>
         </div>
         <div className="grid gap-4 lg:grid-cols-2">
           <div className="space-y-3 rounded-xl border border-orange-900/50 p-3">
