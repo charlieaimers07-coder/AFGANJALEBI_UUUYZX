@@ -63,6 +63,8 @@ export interface CourseFolder {
   studentsEnrolled: string;
 
   telegramGroup?: string;
+  deliveryType?: 'Live' | 'Recorded';
+  accessType?: 'Paid' | 'Free';
 
   chapters: {
     name: string;
