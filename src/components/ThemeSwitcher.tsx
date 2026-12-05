@@ -27,7 +27,7 @@ export const ThemeSwitcher = () => {
       {open && (
         <>
           <div className="fixed inset-0" onClick={() => setOpen(false)} />
-          <div className="absolute right-0 mt-2 w-44 rounded-xl border border-orange-900/60 bg-zinc-950 p-1.5 shadow-2xl">
+          <div className="absolute left-0 sm:left-auto sm:right-0 z-50 mt-2 w-44 rounded-xl border border-orange-900/60 bg-zinc-950 p-1.5 shadow-2xl">
             {THEMES.map((t) => (
               <button
                 key={t.id}
