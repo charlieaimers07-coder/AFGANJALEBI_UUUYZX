@@ -59,12 +59,12 @@ export const VideoPlayerModal = ({
   const [streamUrl, setStreamUrl] = useState('');
   const [streamError, setStreamError] = useState('');
   const [watermarkPosition, setWatermarkPosition] = useState(0);
-  const watermarkPositions = [{ top: '8%', left: '7%' }, { top: '68%', left: '67%' }, { top: '18%', left: '74%' }, { top: '70%', left: '14%' }, { top: '42%', left: '45%' }];
+  const watermarkPositions = [{ top: '8%', left: '7%' }, { top: '68%', left: '67%' }, { top: '18%', left: '74%' }, { top: '70%', left: '14%' }, { top: '42%', left: '45%' },{ top: '64%', left: '76%' },];
 
   useEffect(() => {
     const timer = window.setInterval(() => {
       setWatermarkPosition(current => (current + 1 + Math.floor(Math.random() * (watermarkPositions.length - 1))) % watermarkPositions.length);
-    }, 5000);
+    }, 8000);
     return () => window.clearInterval(timer);
   }, []);
 
@@ -383,7 +383,7 @@ export const VideoPlayerModal = ({
                   --leo-watermark-color: #252323;
                   --leo-watermark-opacity: 0.92;
                   --leo-watermark-background: rgba(216, 216, 216, 0.66);
-                  --leo-watermark-backgroundopacity: 0.50;
+                  --leo-watermark-backgroundopacity: 0.25;
                 }
                 .leo-video-watermark {
                   position: absolute;
@@ -399,6 +399,7 @@ export const VideoPlayerModal = ({
                   background: var(--leo-watermark-background);
                   color: var(--leo-watermark-color);
                   opacity: var(--leo-watermark-opacity);
+                  backgroundopacity: var(--leo-watermark-backgroundopacity);
                   font: 700 12px/1.35 Arial, sans-serif;
                   letter-spacing: 0.1px;
                   text-shadow: none;
