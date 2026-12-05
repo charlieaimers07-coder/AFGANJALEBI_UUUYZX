@@ -5,8 +5,9 @@ import { useAuth, type LeoProfile } from '../context/AuthContext';
 import { navigate } from '../router';
 import { TelegramImportPanel } from './TelegramImportPanel';
 import { AdminPaymentPanel } from './AdminPaymentPanel';
+import { getLeoGateway } from '../lib/gateway';
 
-type FolderRow = { id: string; name: string; slug: string; description: string; is_active: boolean };
+type FolderRow = { id: string; name: string; slug: string; description: string; is_active: boolean; streaming_gateway_url?: string | null };
 type BatchRow = { id: string; folder_id: string | null; title: string; code: string; faculty: string; category_name: string; total_lectures: number; total_notes: number; is_active: boolean };
 type GrantRow = { id: number; student_id: string; batch_id: string };
 type Tab = 'overview' | 'students' | 'catalogue' | 'telegram' | 'access' | 'suspended' | 'payments';
@@ -27,6 +28,7 @@ export function AdminPage() {
   const [query, setQuery] = useState('');
   const [folderName, setFolderName] = useState('');
   const [folderDescription, setFolderDescription] = useState('');
+  const [folderGatewayDrafts, setFolderGatewayDrafts] = useState<Record<string, string>>({});
   const [batchFolder, setBatchFolder] = useState('');
   const [batchId, setBatchId] = useState('');
   const [batchTitle, setBatchTitle] = useState('');
@@ -82,6 +84,18 @@ export function AdminPage() {
       setFolderName(''); setFolderDescription(''); setMessage('Course folder created.'); await loadData();
     });
   };
+  const saveFolderGateway = async (folder: FolderRow) => {
+    const raw = folderGatewayDrafts[folder.id] ?? folder.streaming_gateway_url ?? '';
+    const url = raw.trim().replace(/\/+$/, '');
+    if (url && !/^https?:\/\//i.test(url)) { setError('Enter a valid Render URL beginning with https://'); return; }
+    await run(async () => {
+      const { error: updateError } = await supabase.from('course_folders').update({ streaming_gateway_url: url || null }).eq('id', folder.id);
+      if (updateError) throw new Error(friendlyError(updateError.message));
+      setMessage(url ? `Streaming gateway saved for ${folder.name}.` : `Default main Render gateway restored for ${folder.name}.`);
+      await loadData();
+    });
+  };
+
   const addLectureDraft = () => {
     if (!subjectDraft.trim() || !lectureDraftTitle.trim() || !lectureDraftUrl.trim()) { setError('Enter a subject, lecture title and Telegram/imported media URL.'); return; }
     try {
@@ -167,7 +181,7 @@ export function AdminPage() {
     await run(async () => {
       const { data: sessionData } = await supabase.auth.getSession();
       const token = sessionData.session?.access_token;
-      const api = (import.meta.env.VITE_LEO_GATEWAY_URL || '').replace(/\/$/, '');
+      const api = getLeoGateway();
       if (!token || !api) throw new Error('Session or LEO backend URL is missing.');
       const response = await fetch(`${api}/admin/users/${encodeURIComponent(s.id)}`, {
         method: 'DELETE', headers: { Authorization: `Bearer ${token}` },
@@ -278,9 +292,11 @@ export function AdminPage() {
           <input value={folderName} onChange={e => setFolderName(e.target.value)} placeholder="New course folder name" className={field}/>
           <input value={folderDescription} onChange={e => setFolderDescription(e.target.value)} placeholder="Description (optional)" className={field}/>
           <button disabled={busy} onClick={() => void createFolder()} className="rounded-lg bg-amber-400 px-3 py-2 text-xs font-bold text-[var(--leo-on-accent)]"><Plus size={14} className="inline"/> Create folder</button>
-          <div className="space-y-2 pt-2">{folders.map(f => <div key={f.id} className={`flex items-center gap-2 rounded-lg border p-2 ${selectedFolderId === f.id ? 'border-amber-500 bg-amber-500/10' : 'border-orange-950'}`}>
-            <button onClick={() => { setSelectedFolderId(f.id); setSelectedCatalogueBatchId(''); setEditingBatchId(null); }} className="min-w-0 flex-1 text-left"><p className="truncate text-sm font-semibold">{f.name}</p><p className="text-[11px] text-orange-100/45">{batches.filter(b => b.folder_id === f.id).length} batches</p></button>
-            <button title="Delete folder" onClick={() => void deleteFolder(f)} className="rounded p-2 text-red-300 hover:bg-red-950/40"><Trash2 size={14}/></button>
+          <div className="space-y-3 pt-2">{folders.map(f => <div key={f.id} className={`rounded-lg border p-3 ${selectedFolderId === f.id ? 'border-amber-500 bg-amber-500/10' : 'border-orange-950'}`}>
+            <div className="flex items-center gap-2"><button onClick={() => { setSelectedFolderId(f.id); setSelectedCatalogueBatchId(''); setEditingBatchId(null); }} className="min-w-0 flex-1 text-left"><p className="truncate text-sm font-semibold">{f.name}</p><p className="text-[11px] text-orange-100/45">{batches.filter(b => b.folder_id === f.id).length} batches</p></button><button title="Delete folder" onClick={() => void deleteFolder(f)} className="rounded p-2 text-red-300 hover:bg-red-950/40"><Trash2 size={14}/></button></div>
+            <div className="mt-2 rounded-md bg-black/20 p-2"><p className="text-[10px] uppercase tracking-wider text-orange-100/45">course_folders.id</p><div className="flex items-center gap-2"><code className="min-w-0 flex-1 break-all text-[11px] text-amber-200">{f.id}</code><button type="button" onClick={() => { void navigator.clipboard?.writeText(f.id); setMessage('Course folder ID copied.'); }} className="shrink-0 rounded border border-orange-900 px-2 py-1 text-[10px]">Copy</button></div></div>
+            <label className="mt-2 block text-[11px] text-orange-100/65">Course-specific Render URL (optional)<input value={folderGatewayDrafts[f.id] ?? f.streaming_gateway_url ?? ''} onChange={e => setFolderGatewayDrafts(v => ({ ...v, [f.id]: e.target.value }))} placeholder="https://your-course-service.onrender.com" className={field + ' mt-1 text-xs'}/></label>
+            <div className="mt-2 flex items-center justify-between gap-2"><span className="text-[10px] text-orange-100/40">{f.streaming_gateway_url ? 'Course-specific service' : 'Uses main Render service'}</span><button type="button" disabled={busy} onClick={() => void saveFolderGateway(f)} className="rounded-lg border border-amber-800 px-3 py-1.5 text-[10px] font-semibold text-amber-300">Save gateway</button></div>
           </div>)}</div>
         </div>
         <div className="space-y-3 rounded-xl border border-orange-900/60 p-4">
@@ -331,7 +347,7 @@ export function AdminPage() {
         {editingBatchId && <button onClick={() => { setEditingBatchId(null); setSelectedCatalogueBatchId(''); setBatchChapters('[]'); setBatchNotes('[]'); }} className="ml-2 rounded-xl border border-orange-900 px-4 py-3 text-sm">Close editor</button>}
       </div>}
     </section>}
-    {tab === 'telegram' && <TelegramImportPanel batches={batches.map(b => ({ id: b.id, title: b.title }))} onImported={() => void loadData()} />}
+    {tab === 'telegram' && <TelegramImportPanel batches={batches.map(b => ({ id: b.id, title: b.title, folderId: b.folder_id, gatewayUrl: folders.find(f => f.id === b.folder_id)?.streaming_gateway_url || null }))} onImported={() => void loadData()} />}
     {tab === 'payments' && <AdminPaymentPanel batches={batches} />}
     {tab === 'students' && <section className={panel}><div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className="font-cinzel text-xl font-bold">Registered students</h2><div className="relative"><Search className="absolute left-3 top-1/2 -translate-y-1/2 text-orange-100/40" size={15}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search name or email" className="rounded-xl border border-orange-900 bg-[var(--leo-input)] py-2 pl-9 pr-3 text-sm"/></div></div><div className="space-y-2">{filteredStudents.map(s => <div key={s.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-orange-950 p-3"><div><p className="font-semibold">{s.full_name || 'Unnamed student'}</p><p className="text-xs text-orange-100/50">{s.email} · {s.is_active ? 'Active' : 'Suspended'} · {grants.filter(g => g.student_id === s.id).length} grants</p></div><div className="flex gap-2"><button disabled={busy || s.id === user?.id} onClick={() => void toggleStudent(s)} className="rounded-lg border border-orange-900 px-3 py-2 text-xs">{s.is_active ? 'Suspend' : 'Reactivate'}</button><button disabled={busy || s.id === user?.id} onClick={() => void deleteStudent(s)} className="flex items-center gap-1 rounded-lg border border-red-900 px-3 py-2 text-xs text-red-300 hover:bg-red-950/40"><Trash2 size={13}/> Delete user</button></div></div>)}</div></section>}
     {tab === 'suspended' && <section className={panel}><h2 className="mb-4 font-cinzel text-xl font-bold">Suspended accounts</h2>{suspended.map(s => <div key={s.id} className="mb-2 flex items-center justify-between rounded-xl border border-orange-950 p-3"><div><p>{s.full_name || s.email}</p><p className="text-xs text-orange-100/50">{s.email}</p></div><button disabled={busy} onClick={() => void toggleStudent(s)} className="rounded-lg border border-emerald-900 px-3 py-2 text-xs text-emerald-300">Reactivate</button></div>)}</section>}

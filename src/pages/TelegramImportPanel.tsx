@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { getLeoGateway } from '../lib/gateway';
 
-type BatchOption = { id: string; title: string };
-type Chat = { id: string; title: string; username?: string | null };
-const API = (import.meta.env.VITE_LEO_GATEWAY_URL || '').replace(/\/$/, '');
+type BatchOption = { id: string; title: string; folderId?: string | null; gatewayUrl?: string | null };
+type Chat = { id: string; title: string; username?: string | null; is_channel?: boolean };
 
 export function TelegramImportPanel({ batches, onImported }: { batches: BatchOption[]; onImported: () => void }) {
   const [chats, setChats] = useState<Chat[]>([]);
@@ -18,6 +18,12 @@ export function TelegramImportPanel({ batches, onImported }: { batches: BatchOpt
   const [captionFields, setCaptionFields] = useState<string[]>(['Index', 'Title', 'Topic', 'Batch']);
   const [displayFields, setDisplayFields] = useState<string[]>(['Title']);
   const [newCaptionField, setNewCaptionField] = useState('');
+  const [chatSearch, setChatSearch] = useState('');
+  const [createChannelTopics, setCreateChannelTopics] = useState(false);
+  const selectedChat = chats.find(chat => chat.id === chatId);
+  const selectedBatch = batches.find(batch => batch.id === batchId);
+  const API = getLeoGateway(selectedBatch?.folderId, selectedBatch?.gatewayUrl);
+  const filteredChats = chats.filter(chat => `${chat.title} ${chat.id} ${chat.username || ''}`.toLowerCase().includes(chatSearch.trim().toLowerCase()));
 
   const request = async (path: string, init: RequestInit = {}) => {
     const { data } = await supabase.auth.getSession();
@@ -29,7 +35,7 @@ export function TelegramImportPanel({ batches, onImported }: { batches: BatchOpt
     return body;
   };
   const load = async () => {
-    if (!API) { setError('Set VITE_LEO_GATEWAY_URL in the website environment to your Render service URL.'); return; }
+    if (!API) { setError('The main Render gateway fallback is not configured in src/lib/gateway.ts.'); return; }
     setLoading(true); setError('');
     try {
       const health = await fetch(`${API}/health`).then(r => r.json()); setConnected(!!health.telegram_connected);
@@ -38,12 +44,12 @@ export function TelegramImportPanel({ batches, onImported }: { batches: BatchOpt
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not load Telegram groups.'); }
     finally { setLoading(false); }
   };
-  useEffect(() => { void load(); }, []);
+  useEffect(() => { void load(); }, [batchId]);
   const runImport = async () => {
     if (!chatId || !batchId) { setError('Select a Telegram group and target batch.'); return; }
     setLoading(true); setError(''); setMessage('');
     try {
-      const result = await request('/telegram/import', { method: 'POST', body: JSON.stringify({ chat_id: chatId, batch_id: batchId, limit: Number(limit) || 500, subject_keyword: keyword.trim() || null, caption_mode: 'custom', caption_fields: captionFields, display_fields: displayFields }) });
+      const result = await request('/telegram/import', { method: 'POST', body: JSON.stringify({ chat_id: chatId, batch_id: batchId, limit: Number(limit) || 500, subject_keyword: keyword.trim() || null, caption_mode: 'custom', caption_fields: captionFields, display_fields: displayFields, create_channel_topics: createChannelTopics }) });
       setMessage(`Import complete: ${result.imported} media items, ${result.subjects} subjects, ${result.lectures} lectures and ${result.notes} PDFs. ${result.skipped} skipped.`);
       onImported();
     } catch (e) { setError(e instanceof Error ? e.message : 'Import failed.'); }
@@ -54,7 +60,8 @@ export function TelegramImportPanel({ batches, onImported }: { batches: BatchOpt
     <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-cinzel text-xl font-bold">Telegram library importer</h2><p className="mt-1 text-sm text-orange-100/55">Import your group posts into a selected LEO batch. Media stays in Telegram.</p></div><button onClick={() => void load()} disabled={loading} className="rounded-lg border border-orange-900 px-3 py-2 text-xs">{loading ? 'Working…' : 'Refresh groups'}</button></div>
     <div className="rounded-xl border border-orange-900/60 bg-black/20 p-3 text-xs text-orange-100/65">Gateway: {API || 'Not configured'} · Telegram account: {connected === null ? 'Checking…' : connected ? 'Connected' : 'Not connected'} · Only groups accessible to the configured Telegram account appear.</div>
     {error && <p role="alert" className="rounded-lg border border-red-800 bg-red-950/30 p-3 text-sm text-red-300">{error}</p>}{message && <p className="rounded-lg border border-emerald-800 bg-emerald-950/30 p-3 text-sm text-emerald-300">{message}</p>}
-    <div className="grid gap-3 md:grid-cols-2"><label className="text-xs text-amber-300">Telegram group<select className={`${field} mt-2`} value={chatId} onChange={e => setChatId(e.target.value)}><option value="">Select group</option>{chats.map(c => <option key={c.id} value={c.id}>{c.title} ({c.id})</option>)}</select></label><label className="text-xs text-amber-300">Import into LEO batch<select className={`${field} mt-2`} value={batchId} onChange={e => setBatchId(e.target.value)}><option value="">Select batch</option>{batches.map(b => <option key={b.id} value={b.id}>{b.title}</option>)}</select></label><label className="text-xs text-amber-300">Maximum recent messages<input className={`${field} mt-2`} type="number" min="1" max="2000" value={limit} onChange={e => setLimit(e.target.value)} /></label><label className="text-xs text-amber-300">Optional subject filter<input className={`${field} mt-2`} placeholder="Leave blank to import all" value={keyword} onChange={e => setKeyword(e.target.value)} /></label></div>
+    <div className="grid gap-3 md:grid-cols-2"><label className="text-xs text-amber-300">Search Telegram groups/channels<input className={`${field} mt-2`} value={chatSearch} onChange={e => setChatSearch(e.target.value)} placeholder="Search by name, username or ID" /></label><label className="text-xs text-amber-300">Telegram group / channel<select className={`${field} mt-2`} value={chatId} onChange={e => setChatId(e.target.value)}><option value="">Select group or channel</option>{filteredChats.map(c => <option key={c.id} value={c.id}>{c.title} ({c.id}){c.is_channel ? ' · Channel' : ' · Group'}</option>)}</select><span className="mt-1 block text-[11px] text-orange-100/45">{filteredChats.length} matching chats</span></label><label className="text-xs text-amber-300">Import into LEO batch<select className={`${field} mt-2`} value={batchId} onChange={e => setBatchId(e.target.value)}><option value="">Select batch</option>{batches.map(b => <option key={b.id} value={b.id}>{b.title}</option>)}</select></label><label className="text-xs text-amber-300">Maximum recent messages<input className={`${field} mt-2`} type="number" min="1" max="2000" value={limit} onChange={e => setLimit(e.target.value)} /></label><label className="text-xs text-amber-300">Optional subject filter<input className={`${field} mt-2`} placeholder="Leave blank to import all" value={keyword} onChange={e => setKeyword(e.target.value)} /></label></div>
+    {selectedChat?.is_channel && <label className="flex items-start gap-3 rounded-xl border border-cyan-800/50 bg-cyan-950/15 p-3 text-sm text-[var(--leo-text)]"><input type="checkbox" className="mt-1" checked={createChannelTopics} onChange={e => setCreateChannelTopics(e.target.checked)} /><span><strong className="block">Create a new website topic for each standalone channel text post</strong><span className="mt-1 block text-xs opacity-70">Media posted after a text message will be placed under that topic until the next standalone text message. This option applies only to channels, not groups.</span></span></label>}
     <div className="space-y-3 rounded-xl border border-orange-900/60 bg-black/15 p-4">
       <div><h3 className="text-sm font-bold text-amber-300">Caption fields to recognize</h3><p className="mt-1 text-xs text-orange-100/55">Add the labels that may appear in Telegram captions. The importer reads their values dynamically for every message.</p></div>
       <div className="flex flex-wrap gap-2">{captionFields.map((name, index) => <span key={`${name}-${index}`} className="inline-flex items-center gap-2 rounded-lg border border-orange-900 bg-black/25 px-3 py-2 text-xs text-orange-100">{name}{!['Index','Title','Topic','Batch'].includes(name) && <button type="button" aria-label={`Remove ${name}`} onClick={() => { setCaptionFields(items => items.filter((_, i) => i !== index)); setDisplayFields(items => items.filter(item => item.toLowerCase() !== name.toLowerCase())); }} className="text-red-300">×</button>}</span>)}</div>
