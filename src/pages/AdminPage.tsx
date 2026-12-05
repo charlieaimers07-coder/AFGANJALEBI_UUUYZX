@@ -29,6 +29,7 @@ export function AdminPage() {
   const [folderName, setFolderName] = useState('');
   const [folderDescription, setFolderDescription] = useState('');
   const [folderGatewayDrafts, setFolderGatewayDrafts] = useState<Record<string, string>>({});
+  const [showDeployedDetails, setShowDeployedDetails] = useState<Record<string, boolean>>({});
   const [batchFolder, setBatchFolder] = useState('');
   const [batchId, setBatchId] = useState('');
   const [batchTitle, setBatchTitle] = useState('');
@@ -294,9 +295,22 @@ export function AdminPage() {
           <button disabled={busy} onClick={() => void createFolder()} className="rounded-lg bg-amber-400 px-3 py-2 text-xs font-bold text-[var(--leo-on-accent)]"><Plus size={14} className="inline"/> Create folder</button>
           <div className="space-y-3 pt-2">{folders.map(f => <div key={f.id} className={`rounded-lg border p-3 ${selectedFolderId === f.id ? 'border-amber-500 bg-amber-500/10' : 'border-orange-950'}`}>
             <div className="flex items-center gap-2"><button onClick={() => { setSelectedFolderId(f.id); setSelectedCatalogueBatchId(''); setEditingBatchId(null); }} className="min-w-0 flex-1 text-left"><p className="truncate text-sm font-semibold">{f.name}</p><p className="text-[11px] text-orange-100/45">{batches.filter(b => b.folder_id === f.id).length} batches</p></button><button title="Delete folder" onClick={() => void deleteFolder(f)} className="rounded p-2 text-red-300 hover:bg-red-950/40"><Trash2 size={14}/></button></div>
-            <div className="mt-2 rounded-md bg-black/20 p-2"><p className="text-[10px] uppercase tracking-wider text-orange-100/45">course_folders.id</p><div className="flex items-center gap-2"><code className="min-w-0 flex-1 break-all text-[11px] text-amber-200">{f.id}</code><button type="button" onClick={() => { void navigator.clipboard?.writeText(f.id); setMessage('Course folder ID copied.'); }} className="shrink-0 rounded border border-orange-900 px-2 py-1 text-[10px]">Copy</button></div></div>
-            <label className="mt-2 block text-[11px] text-orange-100/65">Course-specific Render URL (optional)<input value={folderGatewayDrafts[f.id] ?? f.streaming_gateway_url ?? ''} onChange={e => setFolderGatewayDrafts(v => ({ ...v, [f.id]: e.target.value }))} placeholder="https://your-course-service.onrender.com" className={field + ' mt-1 text-xs'}/></label>
-            <div className="mt-2 flex items-center justify-between gap-2"><span className="text-[10px] text-orange-100/40">{f.streaming_gateway_url ? 'Course-specific service' : 'Uses main Render service'}</span><button type="button" disabled={busy} onClick={() => void saveFolderGateway(f)} className="rounded-lg border border-amber-800 px-3 py-1.5 text-[10px] font-semibold text-amber-300">Save gateway</button></div>
+            <div className="mt-2">
+              <button
+                type="button"
+                aria-expanded={!!showDeployedDetails[f.id]}
+                onClick={() => setShowDeployedDetails(v => ({ ...v, [f.id]: !v[f.id] }))}
+                className="flex w-full items-center justify-between rounded-lg border border-sky-800/60 bg-sky-950/20 px-3 py-2 text-left text-[11px] font-semibold text-sky-300 transition hover:bg-sky-900/30"
+              >
+                <span>Show deployed details</span>
+                <span aria-hidden="true">{showDeployedDetails[f.id] ? '−' : '+'}</span>
+              </button>
+              {showDeployedDetails[f.id] && <div className="mt-2 rounded-lg border border-orange-900/60 bg-black/20 p-3">
+                <div className="rounded-md bg-black/20 p-2"><p className="text-[10px] uppercase tracking-wider text-orange-100/45">course_folders.id</p><div className="flex items-center gap-2"><code className="min-w-0 flex-1 break-all text-[11px] text-amber-200">{f.id}</code><button type="button" onClick={() => { void navigator.clipboard?.writeText(f.id); setMessage('Course folder ID copied.'); }} className="shrink-0 rounded border border-orange-900 px-2 py-1 text-[10px]">Copy ID</button></div></div>
+                <label className="mt-2 block text-[11px] text-orange-100/65">Course-specific Render URL (optional)<input value={folderGatewayDrafts[f.id] ?? f.streaming_gateway_url ?? ''} onChange={e => setFolderGatewayDrafts(v => ({ ...v, [f.id]: e.target.value }))} placeholder="https://your-course-service.onrender.com" className={field + ' mt-1 text-xs'}/></label>
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2"><span className="text-[10px] text-orange-100/50">{f.streaming_gateway_url ? 'Course-specific service configured' : 'No URL set · Uses main Render service'}</span><button type="button" disabled={busy} onClick={() => void saveFolderGateway(f)} className="rounded-lg border border-amber-800 px-3 py-1.5 text-[10px] font-semibold text-amber-300">Save gateway</button></div>
+              </div>}
+            </div>
           </div>)}</div>
         </div>
         <div className="space-y-3 rounded-xl border border-orange-900/60 p-4">
