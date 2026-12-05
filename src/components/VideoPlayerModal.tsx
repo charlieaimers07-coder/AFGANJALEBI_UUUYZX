@@ -377,7 +377,34 @@ export const VideoPlayerModal = ({
           {/* Main Video */}
           <div className="flex-1 flex flex-col bg-black">
             <div className="relative w-full aspect-video bg-black flex items-center justify-center overflow-hidden border-b border-zinc-900">
-              <style>{`.leo-video-watermark{position:absolute;z-index:5;pointer-events:none;display:flex;flex-direction:column;gap:2px;max-width:42%;padding:5px 8px;border-radius:5px;background:rgba(0,0,0,.12);color:rgba(255,255,255,.30);font:600 10px/1.25 ui-monospace,monospace;text-shadow:0 1px 3px rgba(0,0,0,.45);user-select:none}`}</style>
+              <style>{`
+                /* Watermark appearance controls: edit these three values to customize it. */
+                :root {
+                  --leo-watermark-color: #000000;
+                  --leo-watermark-opacity: 0.92;
+                  --leo-watermark-background: rgba(255, 255, 255, 0.82);
+                }
+                .leo-video-watermark {
+                  position: absolute;
+                  z-index: 5;
+                  pointer-events: none;
+                  display: flex;
+                  flex-direction: column;
+                  gap: 2px;
+                  max-width: 58%;
+                  padding: 7px 10px;
+                  border: 1px solid rgba(0, 0, 0, 0.22);
+                  border-radius: 6px;
+                  background: var(--leo-watermark-background);
+                  color: var(--leo-watermark-color);
+                  opacity: var(--leo-watermark-opacity);
+                  font: 700 12px/1.35 Arial, sans-serif;
+                  letter-spacing: 0.1px;
+                  text-shadow: none;
+                  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.18);
+                  user-select: none;
+                }
+              `}</style>
               {streamUrl ? (
                 <>
                 <video
