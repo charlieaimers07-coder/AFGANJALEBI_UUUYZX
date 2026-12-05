@@ -191,7 +191,7 @@ export default function App() {
     setCatalogue(null);
 
     (async () => {
-      const [folderResult, batchResult, accessResult] =
+      const [folderResult, batchResult, labelResult, accessResult] =
         await Promise.all([
           supabase
             .from('course_folders')
@@ -204,6 +204,8 @@ export default function App() {
               'id,folder_id,code,title,faculty,category,category_name,description,tag,badge,accent_color,image_url,total_lectures,total_notes,rating,students_enrolled,telegram_group,is_active'
             )
             .order('title'),
+
+          supabase.rpc('leo_batch_labels'),
 
           profile.role === 'admin'
             ? Promise.resolve({
@@ -220,11 +222,13 @@ export default function App() {
       if (
         folderResult.error ||
         batchResult.error ||
+        labelResult.error ||
         accessResult.error
       ) {
         const technicalError =
           folderResult.error?.message ||
           batchResult.error?.message ||
+          labelResult.error?.message ||
           accessResult.error?.message ||
           'Unknown catalogue loading error';
 
@@ -254,9 +258,14 @@ export default function App() {
         folderRows.map((f: any) => [f.id, f])
       );
 
+      const batchLabels = new Map(
+        (labelResult.data || []).map((row: any) => [row.id, row])
+      );
+
       const mappedCourses: CourseFolder[] = (
         batchResult.data || []
       ).map((b: any) => {
+        const labels: any = batchLabels.get(b.id) || {};
         const parent: any = folderById.get(b.folder_id);
 
         return {
@@ -283,6 +292,8 @@ export default function App() {
           rating: Number(b.rating || 0),
           studentsEnrolled: b.students_enrolled || '0',
           telegramGroup: b.telegram_group || undefined,
+          deliveryType: labels.delivery_type === 'Live' ? 'Live' : 'Recorded',
+          accessType: labels.access_type === 'Free' ? 'Free' : 'Paid',
 
           // Private lecture/PDF payloads are fetched separately.
           chapters: [],
