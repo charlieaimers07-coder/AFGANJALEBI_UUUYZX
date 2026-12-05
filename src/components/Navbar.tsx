@@ -121,7 +121,7 @@ const toggleFullscreen = async () => {
   return (
     <header className="sticky top-0 z-40 w-full border-b border-orange-950/60 bg-[var(--leo-bg)]/90 backdrop-blur-xl">
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 min-h-[72px] flex items-center justify-between gap-4">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2 sm:py-0 min-h-[56px] sm:min-h-[72px] flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
 
         {/* LEO Brand */}
         <div className="flex items-center gap-3">
@@ -129,7 +129,7 @@ const toggleFullscreen = async () => {
             <img
               src="/logo.jpg"
               alt="LEO logo"
-              className="w-11 h-11 rounded-lg border border-orange-500/60 object-cover group-hover:shadow-[0_0_18px_color-mix(in_srgb,_var(--leo-accent)_60%,_transparent)] transition-all"
+              className="w-9 h-9 sm:w-11 sm:h-11 rounded-lg border border-orange-500/60 object-cover group-hover:shadow-[0_0_18px_color-mix(in_srgb,_var(--leo-accent)_60%,_transparent)] transition-all"
             />
 
             <div className="flex flex-col">
@@ -143,7 +143,7 @@ const toggleFullscreen = async () => {
                 </span>
               </div>
 
-              <span className="text-[10px] font-mono tracking-widest text-zinc-300">
+              <span className="text-[10px] font-mono tracking-widest text-zinc-300 whitespace-nowrap">
                 SABKA SAATH, SABKA VIKAS
               </span>
             </div>
@@ -177,7 +177,7 @@ const toggleFullscreen = async () => {
         )}
 
         {/* Right Actions */}
-        <div className="flex items-center gap-2.5 sm:gap-3">
+        <div className="flex w-full sm:w-auto items-center justify-between sm:justify-end gap-1 sm:gap-3">
 
           {/* Live Clock */}
           <div className="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-lg border border-orange-900/40 bg-zinc-950/80 font-mono text-xs">
@@ -253,7 +253,7 @@ const toggleFullscreen = async () => {
           )}
           
           {/* Contact Admin */}
-          <div className="relative" ref={contactRef}>
+          <div className="sm:relative" ref={contactRef}>
             <button
               onClick={() => {
                 playClickSound();
@@ -273,7 +273,7 @@ const toggleFullscreen = async () => {
             </button>
 
             {showContact && (
-              <div className="absolute right-0 top-full mt-2 w-64 max-w-[85vw] z-50 rounded-xl border border-orange-900/50 bg-zinc-950 p-2 shadow-[0_8px_30px_rgba(0,0,0,0.5)] animate-in fade-in slide-in-from-top-1 duration-150">
+              <div className="absolute right-2 sm:right-0 top-full mt-2 w-64 max-w-[85vw] z-50 rounded-xl border border-orange-900/50 bg-zinc-950 p-2 shadow-[0_8px_30px_rgba(0,0,0,0.5)] animate-in fade-in slide-in-from-top-1 duration-150">
                 <div className="flex items-center justify-between px-2 pt-1 pb-2">
                   <span className="font-mono text-[10px] tracking-widest text-amber-400">
                     CONTACT ADMIN
