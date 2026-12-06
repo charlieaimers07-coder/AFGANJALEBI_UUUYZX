@@ -56,6 +56,8 @@ export interface CourseFolder {
   badge?: string;
   accentColor?: string;
   imageUrl?: string;
+  deliveryType?: 'Live' | 'Recorded';
+  accessType?: 'Free' | 'Paid';
 
   totalLectures: number;
   totalNotes: number;
