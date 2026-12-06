@@ -694,50 +694,41 @@ def is_broadcast(entity):
 
 
 def get_message_thread_id(msg):
+    """Return the Telegram forum topic root ID for a message reply."""
     reply = getattr(msg, "reply_to", None)
     if not reply:
         return None
 
-    # Forum replies normally carry reply_to_top_id. A direct reply to the
-    # topic's first message may only carry reply_to_msg_id.
+    # Telegram sets reply_to_top_id for replies inside forum topics.
     top_id = getattr(reply, "reply_to_top_id", None)
     if top_id:
-        return top_id
+        return int(top_id)
 
+    # A direct reply to the topic's root message may only expose reply_to_msg_id.
     reply_id = getattr(reply, "reply_to_msg_id", None)
-    if reply_id:
-        return reply_id
+    if reply_id and getattr(reply, "forum_topic", False):
+        return int(reply_id)
 
     return None
 
 
 async def get_forum_topic_titles(entity):
-    """Return {topic_root_message_id: real Telegram topic title}."""
+    """Fetch Telegram's actual forum topic titles, keyed by topic root message ID."""
     titles = {}
     if not getattr(entity, "forum", False):
         return titles
 
-    offset_date = datetime(1970, 1, 1, tzinfo=timezone.utc)
-    offset_id = 0
     offset_topic = 0
-
-    # Telegram's forum endpoint is paginated. Continue until it returns no
-    # topics; this also supports groups with more than 100 forum topics.
-    while True:
-        try:
-            result = await client(GetForumTopicsRequest(
-                peer=entity,
-                offset_date=offset_date,
-                offset_id=offset_id,
-                offset_topic=offset_topic,
-                limit=100,
-                q="",
-            ))
-        except Exception as exc:
-            print("Could not load Telegram forum topic titles:", exc)
-            break
-
-        topics = getattr(result, "topics", []) or []
+    # Telegram returns up to 100 topics per request. Continue until exhausted.
+    for _ in range(100):
+        result = await client(GetForumTopicsRequest(
+            channel=entity,
+            offset_date=None,
+            offset_id=0,
+            offset_topic=offset_topic,
+            limit=100,
+        ))
+        topics = getattr(result, "topics", None) or []
         if not topics:
             break
 
@@ -747,34 +738,38 @@ async def get_forum_topic_titles(entity):
             if topic_id is not None and topic_title:
                 titles[int(topic_id)] = clean_title(topic_title)
 
-        if len(topics) < 100:
+        next_offset = getattr(topics[-1], "id", None)
+        if not next_offset or int(next_offset) == offset_topic or len(topics) < 100:
             break
-
-        last_topic = topics[-1]
-        offset_topic = int(getattr(last_topic, "id", 0) or 0)
-        offset_id = int(getattr(last_topic, "top_message", 0) or 0)
-        offset_date = getattr(last_topic, "date", offset_date) or offset_date
-        if not offset_topic:
-            break
+        offset_topic = int(next_offset)
 
     return titles
 
 
-def get_message_subject(msg, entity, is_broadcast_channel, create_channel_topics):
-    """
-    Resolve the website subject/topic for a Telegram message.
-
-    For forum groups, Telegram's topic title is used.
-    For broadcast channels, standalone text posts can optionally begin
-    new website topics.
-    """
+def get_message_subject(
+    msg,
+    entity,
+    is_broadcast_channel,
+    create_channel_topics,
+    forum_topic_titles=None,
+):
+    """Resolve a subject using Telegram's real forum-topic title metadata."""
+    forum_topic_titles = forum_topic_titles or {}
     thread_id = get_message_thread_id(msg)
 
-    if thread_id:
-        return None, thread_id
+    # A topic's root message has the same ID as the forum topic ID, and may
+    # not have reply_to metadata. Resolve it directly as well as its replies.
+    if getattr(entity, "forum", False):
+        candidate_ids = [thread_id, getattr(msg, "id", None)]
+        for candidate_id in candidate_ids:
+            if candidate_id is not None and int(candidate_id) in forum_topic_titles:
+                return forum_topic_titles[int(candidate_id)], int(candidate_id)
+        if thread_id:
+            # Do not fabricate a title from the numeric topic ID. Leave it
+            # unresolved so the caller can use a real root-message title.
+            return None, thread_id
 
     text = message_text(msg)
-
     if (
         is_broadcast_channel
         and create_channel_topics
@@ -805,19 +800,21 @@ async def telegram_chats(
         if not getattr(entity, "title", None):
             continue
 
-        is_broadcast_channel = is_broadcast(entity)
-        is_group = bool(getattr(entity, "megagroup", False))
-        is_forum = bool(is_group and getattr(entity, "forum", False))
+        # Supergroups (including forum groups) use Telegram's -100 ID format,
+        # but they are still groups, not broadcast channels.
+        is_broadcast_channel = bool(getattr(entity, "broadcast", False))
+        is_supergroup = bool(getattr(entity, "megagroup", False))
+        uses_channel_id_format = is_broadcast_channel or is_supergroup
 
         results.append({
             "id": str(entity.id if str(entity.id).startswith("-") else (
-                f"-100{entity.id}" if (is_broadcast_channel or is_group) else f"-{entity.id}"
+                f"-100{entity.id}" if uses_channel_id_format else f"-{entity.id}"
             )),
             "title": entity.title,
             "username": getattr(entity, "username", None),
             "is_channel": is_broadcast_channel,
-            "is_group": is_group,
-            "is_forum": is_forum,
+            "is_group": not is_broadcast_channel,
+            "is_forum": bool(getattr(entity, "forum", False)),
         })
 
     return results
@@ -882,9 +879,7 @@ async def telegram_import(
         raise HTTPException(404, "Telegram group or channel not found")
 
     is_broadcast_channel = is_broadcast(entity)
-    is_forum_group = bool(
-        getattr(entity, "megagroup", False) and getattr(entity, "forum", False)
-    )
+    is_forum_group = bool(getattr(entity, "forum", False))
     forum_topic_titles = await get_forum_topic_titles(entity) if is_forum_group else {}
     channel_default_subject = clean_title(
         getattr(entity, "title", None) or "Telegram Channel"
@@ -934,21 +929,24 @@ async def telegram_import(
             entity,
             is_broadcast_channel,
             payload.create_channel_topics,
+            forum_topic_titles,
         )
 
         if subject:
             current_subject = clean_title(subject)
             subjects_created.add(current_subject)
-            if not meta:
-                skipped += 1
-                continue
-
-        if thread_id:
-            # Prefer Telegram's actual forum topic title. Keep a readable
-            # fallback only if Telegram does not return the topic metadata.
-            current_subject = forum_topic_titles.get(
-                int(thread_id), f"Telegram topic {thread_id}"
+        elif thread_id and is_forum_group:
+            # Never expose a synthetic "Telegram topic <id>" label. If
+            # Telegram did not return metadata for this topic, try its root
+            # message before falling back to the group title.
+            current_subject = clean_title(
+                getattr(entity, "title", None) or "Telegram Imports"
             )
+
+        if subject and not meta:
+            # Keep the resolved topic context for following media messages.
+            skipped += 1
+            continue
 
         if not meta:
             skipped += 1
@@ -974,6 +972,39 @@ async def telegram_import(
 
         message_key = (str(payload.chat_id), int(msg.id))
         if message_key in existing_message_keys:
+            # Repair records imported by older versions that stored the
+            # synthetic "Telegram topic <id>" title. A re-import now updates
+            # their subject using Telegram's actual forum topic metadata.
+            if subject and is_forum_group:
+                actual_subject = clean_title(subject)
+                for old_chapter in list(chapters):
+                    lecture_list = old_chapter.get("lectures") or []
+                    for lecture in list(lecture_list):
+                        tg = lecture.get("telegram") or {}
+                        if (str(tg.get("chat_id")) == str(payload.chat_id)
+                                and int(tg.get("message_id", -1)) == int(msg.id)):
+                            lecture_list.remove(lecture)
+                            lecture["chapter"] = actual_subject
+                            lecture["topic"] = actual_subject
+                            target = next((item for item in chapters
+                                           if clean_title(item.get("name")) == actual_subject), None)
+                            if target is None:
+                                target = {"name": actual_subject, "lectures": []}
+                                chapters.append(target)
+                            target.setdefault("lectures", []).append(lecture)
+                    old_chapter["lectures"] = lecture_list
+
+                for note in notes_list:
+                    tg = note.get("telegram") or {}
+                    if (str(tg.get("chat_id")) == str(payload.chat_id)
+                            and int(tg.get("message_id", -1)) == int(msg.id)):
+                        note["topic"] = actual_subject
+                        note["chapter"] = actual_subject
+
+                # Drop now-empty placeholder chapters left by the previous importer.
+                chapters[:] = [chapter for chapter in chapters
+                               if (chapter.get("lectures") or [])
+                               or clean_title(chapter.get("name")) == actual_subject]
             skipped += 1
             continue
 
