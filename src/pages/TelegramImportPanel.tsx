@@ -86,7 +86,7 @@ export function TelegramImportPanel({ batches, onImported }: { batches: BatchOpt
         Telegram group / channel
         <select className={`${field} mt-2`} value={chatId} onChange={e => setChatId(e.target.value)}>
           <option value="">Select group or channel</option>
-          {filteredChats.map(c => <option key={c.id} value={c.id}>{c.title} ({c.id}){c.is_channel ? ' · Broadcast channel' : c.is_forum ? ' · Forum group' : ' · Group'}</option>)}
+          {filteredChats.map(c => <option key={c.id} value={c.id}>{c.title} ({c.id}){c.is_channel ? ' · Channel' : c.is_forum ? ' · Forum Group' : ' · Group'}</option>)}
         </select>
         <span className="mt-1 block text-[11px] text-orange-100/45">{filteredChats.length} matching chats</span>
       </label>
