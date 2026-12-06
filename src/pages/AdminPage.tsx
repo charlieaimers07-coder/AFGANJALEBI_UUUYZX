@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, RefreshCw, FolderPlus, Plus, Trash2, UserRound, BookOpen, ShieldCheck, UserRoundCheck, UserRoundX, Ban, Search } from 'lucide-react';
+import { ArrowLeft, RefreshCw, FolderPlus, Plus, Trash2, UserRound, BookOpen, ShieldCheck, UserRoundCheck, UserRoundX, Ban, Search, Palette } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth, type LeoProfile } from '../context/AuthContext';
 import { navigate } from '../router';
 import { TelegramImportPanel } from './TelegramImportPanel';
 import { AdminPaymentPanel } from './AdminPaymentPanel';
+import { AdminThemePanel } from './AdminThemePanel';
 import { getLeoGateway } from '../lib/gateway';
 
 type FolderRow = { id: string; name: string; slug: string; description: string; is_active: boolean; streaming_gateway_url?: string | null };
 type BatchRow = { id: string; folder_id: string | null; title: string; code: string; faculty: string; category_name: string; total_lectures: number; total_notes: number; is_active: boolean };
 type GrantRow = { id: number; student_id: string; batch_id: string };
-type Tab = 'overview' | 'students' | 'catalogue' | 'telegram' | 'access' | 'suspended' | 'payments';
+type Tab = 'overview' | 'students' | 'catalogue' | 'telegram' | 'access' | 'suspended' | 'payments' | 'theme';
 const friendlyError = (m: string) => m.includes('row-level security') ? 'Permission denied. Confirm this account has the admin role and rerun the LEO SQL setup.' : m;
 const defaultChapters = '[]';
 const defaultNotes = '[]';
@@ -275,7 +276,7 @@ export function AdminPage() {
   const tabs: { id: Tab; label: string; icon: any }[] = [
     { id: 'overview', label: 'Overview', icon: ShieldCheck }, { id: 'students', label: 'Students', icon: UserRound },
     { id: 'catalogue', label: 'Course Catalogue', icon: FolderPlus },
-    { id: 'telegram', label: 'Telegram Import', icon: BookOpen }, { id: 'access', label: 'Batch access', icon: UserRoundCheck }, { id: 'payments', label: 'Plans & Requests', icon: ShieldCheck }, { id: 'suspended', label: 'Suspended', icon: UserRoundX },
+    { id: 'telegram', label: 'Telegram Import', icon: BookOpen }, { id: 'access', label: 'Batch access', icon: UserRoundCheck }, { id: 'payments', label: 'Plans & Requests', icon: ShieldCheck }, { id: 'theme', label: 'Event Theme', icon: Palette }, { id: 'suspended', label: 'Suspended', icon: UserRoundX },
   ];
   const panel = 'rounded-2xl border border-orange-950 bg-[var(--leo-panel)] p-4 sm:p-6';
   const field = 'w-full rounded-xl border border-orange-900 bg-[var(--leo-input)] p-3 text-sm text-orange-50 outline-none focus:border-amber-500';
@@ -363,6 +364,7 @@ export function AdminPage() {
     </section>}
     {tab === 'telegram' && <TelegramImportPanel batches={batches.map(b => ({ id: b.id, title: b.title, folderId: b.folder_id, gatewayUrl: folders.find(f => f.id === b.folder_id)?.streaming_gateway_url || null }))} onImported={() => void loadData()} />}
     {tab === 'payments' && <AdminPaymentPanel batches={batches} />}
+    {tab === 'theme' && <AdminThemePanel logAction={logAction} />}
     {tab === 'students' && <section className={panel}><div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className="font-cinzel text-xl font-bold">Registered students</h2><div className="relative"><Search className="absolute left-3 top-1/2 -translate-y-1/2 text-orange-100/40" size={15}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search name or email" className="rounded-xl border border-orange-900 bg-[var(--leo-input)] py-2 pl-9 pr-3 text-sm"/></div></div><div className="space-y-2">{filteredStudents.map(s => <div key={s.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-orange-950 p-3"><div><p className="font-semibold">{s.full_name || 'Unnamed student'}</p><p className="text-xs text-orange-100/50">{s.email} · {s.is_active ? 'Active' : 'Suspended'} · {grants.filter(g => g.student_id === s.id).length} grants</p></div><div className="flex gap-2"><button disabled={busy || s.id === user?.id} onClick={() => void toggleStudent(s)} className="rounded-lg border border-orange-900 px-3 py-2 text-xs">{s.is_active ? 'Suspend' : 'Reactivate'}</button><button disabled={busy || s.id === user?.id} onClick={() => void deleteStudent(s)} className="flex items-center gap-1 rounded-lg border border-red-900 px-3 py-2 text-xs text-red-300 hover:bg-red-950/40"><Trash2 size={13}/> Delete user</button></div></div>)}</div></section>}
     {tab === 'suspended' && <section className={panel}><h2 className="mb-4 font-cinzel text-xl font-bold">Suspended accounts</h2>{suspended.map(s => <div key={s.id} className="mb-2 flex items-center justify-between rounded-xl border border-orange-950 p-3"><div><p>{s.full_name || s.email}</p><p className="text-xs text-orange-100/50">{s.email}</p></div><button disabled={busy} onClick={() => void toggleStudent(s)} className="rounded-lg border border-emerald-900 px-3 py-2 text-xs text-emerald-300">Reactivate</button></div>)}</section>}
     {tab === 'access' && <section className={panel}><h2 className="font-cinzel text-xl font-bold">Assign batch access</h2><p className="mb-4 mt-1 text-sm text-orange-100/50">New students receive no batch access until an admin assigns it.</p><div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]"><select value={selectedStudent} onChange={e => setSelectedStudent(e.target.value)} className={field}><option value="">Choose student</option>{students.filter(s => s.role === 'student' && s.is_active).map(s => <option key={s.id} value={s.id}>{s.full_name || s.email} — {s.email}</option>)}</select><select value={selectedBatch} onChange={e => setSelectedBatch(e.target.value)} className={field}><option value="">Choose batch</option>{batches.filter(b => b.is_active).map(b => <option key={b.id} value={b.id}>{b.title}</option>)}</select><button disabled={busy} onClick={() => void grantAccess()} className="rounded-xl bg-amber-400 px-4 py-3 text-sm font-bold text-[var(--leo-on-accent)]">Grant access</button></div><h3 className="mb-3 mt-7 font-semibold">Current permissions</h3><div className="space-y-2">{grants.map(g => { const st = students.find(s => s.id === g.student_id); const ba = batches.find(b => b.id === g.batch_id); return <div key={g.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-orange-950 p-3"><div><p className="text-sm font-semibold">{st?.full_name || st?.email || 'Unknown student'}</p><p className="text-xs text-orange-100/50">{ba?.title || g.batch_id} · {st?.email || ''}</p></div><button disabled={busy} onClick={() => void revokeAccess(g)} className="rounded-lg border border-red-900 px-3 py-2 text-xs text-red-300">Revoke</button></div>; })}</div></section>}
