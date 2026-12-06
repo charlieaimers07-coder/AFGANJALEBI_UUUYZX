@@ -12,6 +12,22 @@ export const THEMES = [
 export type ThemeId = (typeof THEMES)[number]['id'];
 
 const STORAGE_KEY = 'LEO_theme';
+const FORCED_KEY = 'LEO_forced_theme';
+
+const toThemeId = (v: unknown): ThemeId | null =>
+  THEMES.find((t) => t.id === v)?.id ?? null;
+
+const readCachedForced = (): ThemeId | null => {
+  try {
+    return toThemeId(localStorage.getItem(FORCED_KEY));
+  } catch {
+    return null;
+  }
+};
+
+let forcedTheme: ThemeId | null = readCachedForced();
+
+export const getForcedTheme = () => forcedTheme;
 
 export const getSavedTheme = (): ThemeId => {
   try {
@@ -23,10 +39,22 @@ export const getSavedTheme = (): ThemeId => {
 };
 
 export const applyTheme = (id: ThemeId) => {
-  document.documentElement.dataset.theme = id;
+  document.documentElement.dataset.theme = forcedTheme ?? id;
   try {
     localStorage.setItem(STORAGE_KEY, id);
   } catch {
     // Ignore storage errors
   }
+};
+
+export const setForcedTheme = (id: unknown) => {
+  forcedTheme = toThemeId(id);
+  try {
+    if (forcedTheme) localStorage.setItem(FORCED_KEY, forcedTheme);
+    else localStorage.removeItem(FORCED_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+  document.documentElement.dataset.theme = forcedTheme ?? getSavedTheme();
+  window.dispatchEvent(new Event('leo-theme-forced'));
 };
