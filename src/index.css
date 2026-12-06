@@ -142,3 +142,32 @@
 .leo-batch-label--format { color:var(--leo-accent-soft); border-color:color-mix(in srgb, var(--leo-accent) 55%, transparent); background:color-mix(in srgb, var(--leo-accent) 16%, var(--leo-panel)); }
 .leo-batch-label--free { color:var(--leo-accent-soft); border-color:color-mix(in srgb, var(--leo-accent) 65%, transparent); background:color-mix(in srgb, var(--leo-accent) 20%, var(--leo-panel)); }
 .leo-batch-label--paid { color:var(--leo-text); border-color:color-mix(in srgb, var(--leo-accent-2) 55%, transparent); background:color-mix(in srgb, var(--leo-accent-2) 13%, var(--leo-panel)); }
+
+/* Winter snowfall */
+.snow-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  overflow: hidden;
+}
+
+.snowflake {
+  position: absolute;
+  top: -10px;
+  border-radius: 9999px;
+  background: radial-gradient(circle, #fff 0%, rgba(186, 230, 253, 0.8) 55%, transparent 100%);
+  opacity: 0;
+  animation: snowFall linear infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes snowFall {
+  0%   { transform: translate3d(0, -10vh, 0); opacity: 0; }
+  10%  { opacity: var(--o, 0.8); }
+  100% { transform: translate3d(var(--drift, 0px), 110vh, 0); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .snow-layer { display: none; }
+}
