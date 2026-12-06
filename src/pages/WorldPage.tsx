@@ -26,9 +26,10 @@ export const WorldPage = ({ worldId, worlds, courses, searchQuery, bookmarkedIds
 
   const q = searchQuery.trim().toLowerCase();
   const list = courses
-    .filter((c) => c.category === world.id)
-    .filter((c) => !q || c.title.toLowerCase().includes(q) || c.faculty.toLowerCase().includes(q) || c.tag.toLowerCase().includes(q) || c.description.toLowerCase().includes(q));
-
+  .filter((c) => c.category === world.id)
+  .filter((c) => !q || c.title.toLowerCase().includes(q) || c.faculty.toLowerCase().includes(q) || c.tag.toLowerCase().includes(q) || c.description.toLowerCase().includes(q))
+  .sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }));
+  
   return (
     <div className="page-in space-y-6 pt-8">
       <a href="#/" className="inline-flex items-center gap-2 text-xs font-mono text-amber-400 hover:text-amber-300">
