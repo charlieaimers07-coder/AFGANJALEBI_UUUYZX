@@ -929,7 +929,7 @@ async def telegram_import(
             "message_id": int(msg.id),
             "batch_id": str(payload.batch_id),
         }
-        media_path = f"/media/001/{payload.chat_id}/{msg.id}"
+        media_path = f"/media/{payload.batch_id}/{payload.chat_id}/{msg.id}"
 
         if meta["kind"] == "pdf":
             notes_list.append({
@@ -1018,6 +1018,7 @@ async def telegram_import(
 
 def media_reference_exists(
     batch,
+    batch_id,
     chat_id,
     msg_id,
 ):
@@ -1035,9 +1036,11 @@ def media_reference_exists(
 
             if (
                 str(telegram.get("chat_id")) == target_chat
-                and str(
-                    telegram.get("message_id")
-                ) == target_message
+                and str(telegram.get("message_id")) == target_message
+                and (
+                    not telegram.get("batch_id")
+                    or str(telegram.get("batch_id")) == str(batch_id)
+                )
             ):
                 return True
 
@@ -1046,9 +1049,11 @@ def media_reference_exists(
 
         if (
             str(telegram.get("chat_id")) == target_chat
-            and str(
-                telegram.get("message_id")
-            ) == target_message
+            and str(telegram.get("message_id")) == target_message
+            and (
+                not telegram.get("batch_id")
+                or str(telegram.get("batch_id")) == str(batch_id)
+            )
         ):
             return True
 
@@ -1138,6 +1143,7 @@ async def verify_batch_permission(
 
     if not media_reference_exists(
         batches[0],
+        batch_id,
         chat_id,
         msg_id,
     ):
