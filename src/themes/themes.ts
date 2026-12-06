@@ -7,6 +7,7 @@ export const THEMES = [
   { id: 'barbie', name: 'Barbie Pink', swatch: '#e0218a' },
   { id: 'persian', name: 'Persian Blue', swatch: '#1c39bb' },
   { id: 'whitemist', name: 'White Mist', swatch: '#e2e8f0' },
+  { id: 'winter', name: 'Winter Offer ❄️', swatch: '#7dd3fc' },
 ] as const;
 
 export type ThemeId = (typeof THEMES)[number]['id'];
