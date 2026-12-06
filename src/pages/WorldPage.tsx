@@ -32,8 +32,16 @@ export const WorldPage = ({ worldId, worlds, courses, searchQuery, bookmarkedIds
   
   return (
     <div className="page-in space-y-6 pt-8">
-      <a href="#/" className="inline-flex items-center gap-2 text-xs font-mono text-amber-400 hover:text-amber-300">
-        <ArrowLeft className="w-4 h-4" /> back
+      <a
+        href="#/"
+        className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-mono font-semibold transition-colors hover:bg-[var(--leo-panel)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--leo-accent)]"
+        style={{
+          color: 'var(--leo-accent-soft)',
+          backgroundColor: 'var(--leo-surface-alt)',
+          borderColor: 'color-mix(in srgb, var(--leo-accent) 45%, transparent)',
+        }}
+      >
+        <ArrowLeft className="h-4 w-4" /> Back to Courses
       </a>
       <div>
         <p className="text-[11px] font-mono tracking-widest text-amber-400">{world.subjects || 'COURSE COLLECTION'}</p>
