@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { CourseFolder, Lecture, NoteItem } from '../types';
 import {
-  X, Play, FileText, CheckCircle2, Search, Send,
+  ArrowLeft, Play, FileText, CheckCircle2, Search, Send,
   Sparkles, Clock, BookOpen, Download, ChevronDown,
   ChevronUp, ShieldCheck
 } from 'lucide-react';
@@ -154,13 +154,21 @@ export const BatchPage = ({
           </div>
 
           <button
+            type="button"
             onClick={() => {
               playClickSound();
               onClose();
             }}
-            className="p-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800"
+            className="inline-flex shrink-0 items-center gap-2 rounded-lg border px-3 py-2 text-xs sm:text-sm font-semibold transition-colors hover:bg-[var(--leo-panel)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--leo-accent)]"
+            style={{
+              color: 'var(--leo-accent-soft)',
+              backgroundColor: 'var(--leo-surface-alt)',
+              borderColor: 'color-mix(in srgb, var(--leo-accent) 45%, transparent)',
+            }}
+            aria-label="Back to batches"
           >
-            <X className="w-5 h-5" />
+            <ArrowLeft className="h-4 w-4" />
+            <span>Back to Batches</span>
           </button>
         </div>
 
