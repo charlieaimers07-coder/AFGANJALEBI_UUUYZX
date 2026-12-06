@@ -204,7 +204,7 @@ export default function App() {
             .select(
               'id,folder_id,code,title,faculty,category,category_name,description,tag,badge,accent_color,image_url,delivery_type,access_type,total_lectures,total_notes,rating,students_enrolled,telegram_group,is_active'
             )
-            .order('title'),
+            .order('code'),
 
           profile.role === 'admin'
             ? Promise.resolve({
