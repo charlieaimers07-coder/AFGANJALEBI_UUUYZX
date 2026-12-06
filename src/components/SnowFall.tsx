@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 
-const useIsWinter = () => {
+export const useIsWinter = () => {
   const [on, setOn] = useState(
     () => document.documentElement.dataset.theme === 'winter'
   );
