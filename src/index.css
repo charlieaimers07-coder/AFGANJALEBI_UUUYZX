@@ -172,3 +172,73 @@
   .snow-layer { display: none; }
 }
 [data-theme='winter'] .ember { display: none; }
+
+/* Christmas lights + greeting (winter theme only) */
+.xmas-lights {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  padding: 0 8px;
+  list-style: none;
+  pointer-events: none;
+  z-index: 60;
+  border-top: 2px solid rgba(255, 255, 255, 0.12);
+}
+
+.xmas-lights li {
+  width: 8px;
+  height: 13px;
+  margin-top: -1px;
+  border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+  background: currentColor;
+  box-shadow: 0 0 10px 2px currentColor;
+  animation: bulbTwinkle 2s ease-in-out infinite;
+}
+
+.xmas-lights li:nth-child(4n + 1) { color: #ef4444; }
+.xmas-lights li:nth-child(4n + 2) { color: #fbbf24; }
+.xmas-lights li:nth-child(4n + 3) { color: #22c55e; }
+.xmas-lights li:nth-child(4n + 4) { color: #7dd3fc; }
+
+@keyframes bulbTwinkle {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+
+.festive-pill {
+  position: fixed;
+  bottom: 16px;
+  left: 0;
+  right: 0;
+  margin: 0 auto;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-radius: 9999px;
+  font: 600 12px/1.3 'Plus Jakarta Sans', sans-serif;
+  color: var(--leo-text);
+  background: color-mix(in srgb, var(--leo-panel) 88%, transparent);
+  border: 1px solid color-mix(in srgb, var(--leo-accent-2) 45%, transparent);
+  box-shadow: 0 0 22px -4px color-mix(in srgb, var(--leo-accent-2) 40%, transparent);
+  backdrop-filter: blur(8px);
+  z-index: 60;
+}
+
+.festive-pill button {
+  opacity: 0.6;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.festive-pill button:hover { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .xmas-lights li { animation: none; }
+}
