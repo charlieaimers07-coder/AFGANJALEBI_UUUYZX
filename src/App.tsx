@@ -6,6 +6,7 @@ import { World } from './data/worlds';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { Embers } from './components/Embers';
+import SnowFall from './components/SnowFall';
 import { BatchPage } from './components/BatchPage';
 import { VideoPlayerModal } from './components/VideoPlayerModal';
 import { PdfViewerModal } from './components/PdfViewerModal';
@@ -594,6 +595,7 @@ export default function App() {
   return (
     <div className="min-h-screen text-zinc-100 flex flex-col font-sans selection:bg-orange-500 selection:text-black relative">
       <Embers />
+      <SnowFall />
 
       <div className="relative z-10 flex flex-col min-h-screen">
         <Navbar
