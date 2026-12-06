@@ -15,6 +15,7 @@ interface HomePageProps {
   onToggleBookmark: (id: string) => void;
   userId?: string;
   onExploreFolders: (visible: boolean) => void;
+  initialShowWorlds?: boolean;
 }
 
 export const HomePage = ({
@@ -25,8 +26,9 @@ export const HomePage = ({
   onToggleBookmark,
   userId,
   onExploreFolders,
+  initialShowWorlds = false,
 }: HomePageProps) => {
-  const [showWorlds, setShowWorlds] = useState(false);
+  const [showWorlds, setShowWorlds] = useState(initialShowWorlds);
 
   // Calculate the statistics from the catalogue data supplied to this page.
   // These values recalculate automatically whenever the courses prop changes.

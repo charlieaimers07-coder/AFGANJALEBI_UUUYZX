@@ -19,7 +19,7 @@ export const WorldPage = ({ worldId, worlds, courses, searchQuery, bookmarkedIds
     return (
       <div className="page-in py-20 text-center space-y-4">
         <p className="font-mono text-sm text-zinc-300">That world does not exist.</p>
-        <a href="#/" className="text-amber-400 underline font-mono text-sm">Back to home</a>
+        <button type="button" onClick={() => navigate('/courses')} className="text-amber-400 underline font-mono text-sm">Back to Courses</button>
       </div>
     );
   }
@@ -32,8 +32,9 @@ export const WorldPage = ({ worldId, worlds, courses, searchQuery, bookmarkedIds
   
   return (
     <div className="page-in space-y-6 pt-8">
-      <a
-        href="#/"
+      <button
+        type="button"
+        onClick={() => navigate('/courses')}
         className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-mono font-semibold transition-colors hover:bg-[var(--leo-panel)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--leo-accent)]"
         style={{
           color: 'var(--leo-accent-soft)',
@@ -42,7 +43,7 @@ export const WorldPage = ({ worldId, worlds, courses, searchQuery, bookmarkedIds
         }}
       >
         <ArrowLeft className="h-4 w-4" /> Back to Courses
-      </a>
+      </button>
       <div>
         <p className="text-[11px] font-mono tracking-widest text-amber-400">{world.subjects || 'COURSE COLLECTION'}</p>
         <h1 className="font-cinzel text-3xl sm:text-5xl font-black text-white tracking-wider">{world.name}</h1>
