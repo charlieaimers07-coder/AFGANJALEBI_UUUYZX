@@ -171,3 +171,4 @@
 @media (prefers-reduced-motion: reduce) {
   .snow-layer { display: none; }
 }
+[data-theme='winter'] .ember { display: none; }
