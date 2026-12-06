@@ -15,6 +15,8 @@ export const CourseFolderCard = ({
   isBookmarked,
   onToggleBookmark,
 }: CourseFolderCardProps) => {
+  const isLive = (folder.deliveryType || '').toLowerCase() === 'live';
+
   return (
     <div
       onClick={() => {
@@ -47,7 +49,15 @@ export const CourseFolderCard = ({
                 {folder.badge}
               </span>
             )}
-            <span className="leo-batch-label leo-batch-label--format">{folder.deliveryType || 'Recorded'}</span>
+            <span className="leo-batch-label leo-batch-label--format">
+              {isLive && (
+                <span className="relative mr-1.5 inline-flex h-2 w-2 shrink-0" aria-hidden="true">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-75" />
+                  <span className="relative inline-flex h-2 w-2 rounded-full bg-red-500" />
+                </span>
+              )}
+              {isLive ? 'Live' : (folder.deliveryType || 'Recorded')}
+            </span>
             <span className={`leo-batch-label ${folder.accessType === 'Free' ? 'leo-batch-label--free' : 'leo-batch-label--paid'}`}>{folder.accessType || 'Paid'}</span>
           </div>
 
