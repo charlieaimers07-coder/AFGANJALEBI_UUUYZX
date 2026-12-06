@@ -48,6 +48,14 @@ SUPABASE_SERVICE_ROLE_KEY = (
 
 MEDIA_SIGNING_SECRET = os.getenv("MEDIA_SIGNING_SECRET", "")
 
+# Secure media ticket settings. Keep the lifetime short; permissions are
+# rechecked by the media stream endpoint for every request.
+MEDIA_TOKEN_TTL_SECONDS = max(
+    60,
+    min(int(os.getenv("MEDIA_TOKEN_TTL_SECONDS", "300")), 1800),
+)
+MEDIA_TOKEN_TABLE = "leo_media_tokens"
+
 
 # =========================================================
 # TELEGRAM CLIENT
@@ -1018,7 +1026,6 @@ async def telegram_import(
 
 def media_reference_exists(
     batch,
-    batch_id,
     chat_id,
     msg_id,
 ):
@@ -1036,11 +1043,9 @@ def media_reference_exists(
 
             if (
                 str(telegram.get("chat_id")) == target_chat
-                and str(telegram.get("message_id")) == target_message
-                and (
-                    not telegram.get("batch_id")
-                    or str(telegram.get("batch_id")) == str(batch_id)
-                )
+                and str(
+                    telegram.get("message_id")
+                ) == target_message
             ):
                 return True
 
@@ -1049,11 +1054,9 @@ def media_reference_exists(
 
         if (
             str(telegram.get("chat_id")) == target_chat
-            and str(telegram.get("message_id")) == target_message
-            and (
-                not telegram.get("batch_id")
-                or str(telegram.get("batch_id")) == str(batch_id)
-            )
+            and str(
+                telegram.get("message_id")
+            ) == target_message
         ):
             return True
 
@@ -1143,7 +1146,6 @@ async def verify_batch_permission(
 
     if not media_reference_exists(
         batches[0],
-        batch_id,
         chat_id,
         msg_id,
     ):
