@@ -1,8 +1,8 @@
 
 import os
 import re
-import asyncio
 import time
+import asyncio
 import hmac
 import hashlib
 import base64
@@ -58,11 +58,17 @@ MEDIA_TOKEN_TTL_SECONDS = max(
 )
 MEDIA_TOKEN_TABLE = "leo_media_tokens"
 
-# Optional Render keep-alive. Leave unset during the first deployment.
-# After Render assigns the public service URL, set KEEP_ALIVE_URL to that URL.
+# Optional Render self-ping. Leave KEEP_ALIVE_URL unset on the first deploy;
+# after Render assigns the public URL, set it to that service URL.
 KEEP_ALIVE_URL = os.getenv("KEEP_ALIVE_URL", "").strip().rstrip("/")
 KEEP_ALIVE_INTERVAL_SECONDS = 5 * 60
 keep_alive_task: Optional[asyncio.Task] = None
+
+# Telegram outage notifications. These values are configured in Render
+# Environment; never hard-code bot tokens or chat IDs in source control.
+ADMIN_TELEGRAM_BOT_TOKEN = os.getenv("ADMIN_TELEGRAM_BOT_TOKEN", "").strip()
+ADMIN_TELEGRAM_CHAT_ID = os.getenv("ADMIN_TELEGRAM_CHAT_ID", "").strip()
+RENDER_ACCOUNT_EMAIL = os.getenv("RENDER_ACCOUNT_EMAIL", "Not configured").strip()
 
 
 # =========================================================
@@ -99,33 +105,34 @@ async def home():
     }
 
 
-async def keep_render_service_awake():
-    """Ping this Render service every five minutes when KEEP_ALIVE_URL is set."""
-    if not KEEP_ALIVE_URL:
+async def send_admin_telegram_alert(message: str) -> None:
+    """Best-effort Telegram notification; never prevent service shutdown."""
+    if not ADMIN_TELEGRAM_BOT_TOKEN or not ADMIN_TELEGRAM_CHAT_ID:
+        print("Admin Telegram alert skipped: bot token/chat ID not configured.", flush=True)
         return
+    url = f"https://api.telegram.org/bot{ADMIN_TELEGRAM_BOT_TOKEN}/sendMessage"
+    try:
+        async with httpx.AsyncClient(timeout=8) as http:
+            response = await http.post(
+                url,
+                json={"chat_id": ADMIN_TELEGRAM_CHAT_ID, "text": message},
+            )
+            response.raise_for_status()
+    except Exception as exc:
+        print("Admin Telegram alert failed:", type(exc).__name__, flush=True)
 
-    # Accept either the service root URL or a URL ending in /health.
-    ping_url = (
-        KEEP_ALIVE_URL
-        if KEEP_ALIVE_URL.endswith("/health")
-        else f"{KEEP_ALIVE_URL}/health"
-    )
 
-    async with httpx.AsyncClient(timeout=20) as http:
+async def keep_render_service_awake() -> None:
+    """Best-effort five-minute GET ping when KEEP_ALIVE_URL is configured."""
+    health_url = KEEP_ALIVE_URL if KEEP_ALIVE_URL.endswith("/health") else f"{KEEP_ALIVE_URL}/health"
+    async with httpx.AsyncClient(timeout=15) as http:
         while True:
             await asyncio.sleep(KEEP_ALIVE_INTERVAL_SECONDS)
             try:
-                response = await http.get(ping_url)
-                print(
-                    f"Render keep-alive ping: {response.status_code}",
-                    flush=True,
-                )
+                response = await http.get(health_url)
+                print(f"Render keep-alive ping: {response.status_code}", flush=True)
             except Exception as exc:
-                print(
-                    "Render keep-alive ping failed:",
-                    type(exc).__name__,
-                    flush=True,
-                )
+                print("Render keep-alive ping failed:", type(exc).__name__, flush=True)
 
 
 @app.on_event("startup")
@@ -156,20 +163,28 @@ async def startup():
 
     if KEEP_ALIVE_URL:
         keep_alive_task = asyncio.create_task(keep_render_service_awake())
-        print(
-            "Render keep-alive enabled (5-minute interval).",
-            flush=True,
-        )
+        print("Render keep-alive enabled (5-minute interval).", flush=True)
     else:
-        print(
-            "Render keep-alive disabled; set KEEP_ALIVE_URL after deployment.",
-            flush=True,
-        )
+        print("Render keep-alive disabled; set KEEP_ALIVE_URL after first deploy.", flush=True)
 
 
 @app.on_event("shutdown")
 async def shutdown():
     global keep_alive_task
+
+    # This notification is best-effort and only runs for graceful shutdowns
+    # (for example deploy/restart/manual stop), not hard crashes or power loss.
+    ping_url = KEEP_ALIVE_URL or "Not configured"
+    stopped_at = datetime.now(timezone.utc).isoformat()
+    alert = (
+        "LEO RENDER SERVICE STOPPED\n"
+        "Reason: Graceful shutdown signal received; exact cause is not provided by Render. "
+        "Could be deploy, restart, or manual stop.\n"
+        f"Render account email: {RENDER_ACCOUNT_EMAIL}\n"
+        f"Render ping URL: {ping_url}\n"
+        f"Time (UTC): {stopped_at}"
+    )
+    await send_admin_telegram_alert(alert)
 
     if keep_alive_task:
         keep_alive_task.cancel()
