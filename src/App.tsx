@@ -202,7 +202,7 @@ export default function App() {
           supabase
             .from('leo_batch_catalogue')
             .select(
-              'id,folder_id,code,title,faculty,category,category_name,description,tag,badge,accent_color,image_url,total_lectures,total_notes,rating,students_enrolled,telegram_group,is_active'
+              'id,folder_id,code,title,faculty,category,category_name,description,tag,badge,accent_color,image_url,delivery_type,access_type,total_lectures,total_notes,rating,students_enrolled,telegram_group,is_active'
             )
             .order('title'),
 
@@ -280,6 +280,8 @@ export default function App() {
           badge: b.badge || undefined,
           accentColor: b.accent_color || 'emerald',
           imageUrl: b.image_url || undefined,
+          deliveryType: b.delivery_type === 'Live' ? 'Live' : 'Recorded',
+          accessType: b.access_type === 'Free' ? 'Free' : 'Paid',
           totalLectures: Number(b.total_lectures || 0),
           totalNotes: Number(b.total_notes || 0),
           rating: Number(b.rating || 0),
