@@ -1,3 +1,4 @@
+
 import os
 import re
 import time
@@ -6,7 +7,7 @@ import hashlib
 import base64
 import uuid
 from datetime import datetime, timezone, timedelta
-from typing import List, Optional
+from typing import Optional, List
 
 import httpx
 from fastapi import FastAPI, HTTPException, Header, Request
@@ -380,61 +381,191 @@ async def report_security_event(
 ):
     allowed_reasons = {"developer_tools", "unsupported_browser"}
     if payload.reason not in allowed_reasons:
-        raise HTTPException(400, "Invalid security report")
+        raise HTTPException(400, "Invalid security event")
 
     user, profile, _headers = await identity(
         authorization,
         enforce_security=False,
     )
 
+    # Never count browser signals against administrators. They may use
+    # developer tools or alternate browsers while maintaining the site.
     if profile.get("role") == "admin":
-        return {"ok": True, "admin_exempt": True}
+        return {
+            "ok": True,
+            "blocked": False,
+            "exempt": True,
+            "message": "Administrator account is exempt from browser security strikes.",
+        }
+
+    user_id = user["id"]
 
     rows = await service_db_request(
         "GET",
         "leo_security_status",
         {
-            "user_id": f'eq.{user["id"]}',
+            "user_id": f"eq.{user_id}",
             "select": "user_id,strikes,blocked_until",
             "limit": "1",
         },
     )
 
-    current_strikes = int(rows[0].get("strikes") or 0) if rows else 0
-    next_strikes = current_strikes + 1
+    now = datetime.now(timezone.utc)
     blocked_until = None
-
-    if next_strikes >= 2:
-        blocked_until = (
-            datetime.now(timezone.utc) + timedelta(hours=24)
-        ).isoformat()
-
-    update_body = {
-        "user_id": user["id"],
-        "strikes": next_strikes,
-        "last_reason": payload.reason,
-        "updated_at": datetime.now(timezone.utc).isoformat(),
-        "blocked_until": blocked_until,
-    }
-
     if rows:
+        current_strikes = int(rows[0].get("strikes") or 0)
+        if current_strikes >= 1:
+            blocked_until = (now + timedelta(hours=24)).isoformat()
+            await service_db_request(
+                "PATCH",
+                "leo_security_status",
+                {"user_id": f"eq.{user_id}"},
+                {
+                    "strikes": current_strikes + 1,
+                    "last_reason": payload.reason,
+                    "last_detected_at": now.isoformat(),
+                    "blocked_until": blocked_until,
+                },
+            )
+            return {
+                "ok": False,
+                "blocked": True,
+                "message": "Repeated security detection. Your account is blocked for 24 hours.",
+            }
+
         await service_db_request(
             "PATCH",
             "leo_security_status",
-            {"user_id": f'eq.{user["id"]}'},
-            update_body,
+            {"user_id": f"eq.{user_id}"},
+            {
+                "strikes": 1,
+                "last_reason": payload.reason,
+                "last_detected_at": now.isoformat(),
+            },
         )
     else:
         await service_db_request(
             "POST",
             "leo_security_status",
-            body=update_body,
+            body={
+                "user_id": user_id,
+                "strikes": 1,
+                "last_reason": payload.reason,
+                "last_detected_at": now.isoformat(),
+            },
         )
 
     return {
         "ok": True,
-        "strikes": next_strikes,
-        "blocked": bool(blocked_until),
+        "blocked": False,
+        "message": "Security warning recorded. A repeated detection will temporarily block this account.",
+    }
+
+
+# =========================================================
+# TEMPORARY SECURITY BLOCK STATUS (student-facing countdown)
+# =========================================================
+
+@app.get("/security/status")
+async def security_status(authorization: str = Header(default="")):
+    user, profile, _headers = await identity(
+        authorization,
+        enforce_security=False,
+    )
+    if profile.get("role") == "admin":
+        return {"blocked": False, "blocked_until": None, "role": "admin"}
+
+    rows = await service_db_request(
+        "GET",
+        "leo_security_status",
+        {
+            "user_id": f"eq.{user['id']}",
+            "select": "blocked_until",
+            "limit": "1",
+        },
+    )
+    blocked_until = rows[0].get("blocked_until") if rows else None
+    if not blocked_until:
+        return {"blocked": False, "blocked_until": None}
+    try:
+        expiry = datetime.fromisoformat(blocked_until.replace("Z", "+00:00"))
+        active = expiry > datetime.now(timezone.utc)
+    except ValueError:
+        active = False
+    return {
+        "blocked": active,
+        "blocked_until": blocked_until if active else None,
+    }
+
+
+# =========================================================
+# DELETE AUTH USER
+# =========================================================
+
+@app.delete("/admin/users/{user_id}")
+async def delete_auth_user(
+    user_id: str,
+    authorization: str = Header(default=""),
+):
+    admin_user, _ = await admin(authorization)
+
+    if user_id == admin_user.get("id"):
+        raise HTTPException(
+            400,
+            "You cannot delete the account you are currently using",
+        )
+
+    if not SUPABASE_SERVICE_ROLE_KEY:
+        raise HTTPException(
+            500,
+            "Supabase server-side key is not configured on the LEO backend",
+        )
+
+    key = SUPABASE_SERVICE_ROLE_KEY.strip()
+
+    headers = {
+        "apikey": key,
+        "Content-Type": "application/json",
+    }
+
+    # Only legacy JWT service_role keys use this Bearer header.
+    if not key.startswith("sb_secret_"):
+        headers["Authorization"] = f"Bearer {key}"
+
+    async with httpx.AsyncClient(timeout=30) as h:
+        response = await h.delete(
+            f"{SUPABASE_URL}/auth/v1/admin/users/{user_id}",
+            headers=headers,
+        )
+
+    if response.status_code not in (200, 204):
+        try:
+            data = response.json()
+
+            detail = (
+                data.get("msg")
+                or data.get("message")
+                or data.get("error_description")
+                or "Supabase rejected the deletion"
+            )
+
+        except Exception:
+            detail = "Supabase rejected the deletion"
+
+        print(
+            "LEO user deletion failed:",
+            response.status_code,
+            response.text[:500],
+        )
+
+        raise HTTPException(
+            response.status_code,
+            detail,
+        )
+
+    return {
+        "ok": True,
+        "deleted_user_id": user_id,
     }
 
 
@@ -883,3 +1014,646 @@ async def telegram_import(
         "total_lectures": total_lectures,
         "total_notes": len(notes_list),
     }
+
+
+def media_reference_exists(
+    batch,
+    chat_id,
+    msg_id,
+):
+    """
+    Only issue tickets for Telegram files
+    actually imported into this batch.
+    """
+
+    target_chat = str(chat_id)
+    target_message = str(msg_id)
+
+    for chapter in batch.get("chapters") or []:
+        for lecture in chapter.get("lectures") or []:
+            telegram = lecture.get("telegram") or {}
+
+            if (
+                str(telegram.get("chat_id")) == target_chat
+                and str(
+                    telegram.get("message_id")
+                ) == target_message
+            ):
+                return True
+
+    for note in batch.get("notes") or []:
+        telegram = note.get("telegram") or {}
+
+        if (
+            str(telegram.get("chat_id")) == target_chat
+            and str(
+                telegram.get("message_id")
+            ) == target_message
+        ):
+            return True
+
+    return False
+
+
+# =========================================================
+# VERIFY BATCH PERMISSION
+# =========================================================
+
+async def verify_batch_permission(
+    user_id,
+    batch_id,
+    chat_id,
+    msg_id,
+):
+    """
+    Recheck active account, active batch, grant,
+    and imported media on every request.
+    """
+
+    profiles = await service_db_request(
+        "GET",
+        "profiles",
+        {
+            "id": f"eq.{user_id}",
+            "select": "id,role,is_active",
+            "limit": "1",
+        },
+    )
+
+    if (
+        not profiles
+        or not profiles[0].get("is_active")
+    ):
+        raise HTTPException(
+            403,
+            "Active LEO account required",
+        )
+
+    profile = profiles[0]
+
+    batches = await service_db_request(
+        "GET",
+        "batches",
+        {
+            "id": f"eq.{batch_id}",
+            "select": "id,is_active,chapters,notes",
+            "limit": "1",
+        },
+    )
+
+    if (
+        not batches
+        or not batches[0].get("is_active")
+    ):
+        raise HTTPException(
+            403,
+            "Batch access denied",
+        )
+
+    if profile.get("role") != "admin":
+        grants = await service_db_request(
+            "GET",
+            "student_batch_access",
+            {
+                "batch_id": f"eq.{batch_id}",
+                "student_id": f"eq.{user_id}",
+                "select": "id,expires_at",
+                "limit": "1",
+            },
+        )
+
+        if not grants:
+            raise HTTPException(
+                403,
+                "You no longer have access to this batch",
+            )
+        expiry_value = grants[0].get("expires_at")
+        if expiry_value:
+            try:
+                expiry = datetime.fromisoformat(expiry_value.replace("Z", "+00:00"))
+                if expiry <= datetime.now(timezone.utc):
+                    raise HTTPException(403, "Your access to this batch has expired.")
+            except ValueError:
+                raise HTTPException(403, "Could not verify this batch access expiry.")
+
+    if not media_reference_exists(
+        batches[0],
+        chat_id,
+        msg_id,
+    ):
+        raise HTTPException(
+            403,
+            "This media is not part of the requested batch",
+        )
+
+
+# =========================================================
+# SIGNED MEDIA TOKENS
+# =========================================================
+
+def signed_token(
+    batch_id,
+    chat_id,
+    msg_id,
+    user_id,
+    exp,
+    token_id,
+):
+    raw = (
+        f"{batch_id}|{chat_id}|{msg_id}|{user_id}|"
+        f"{exp}|{token_id}"
+    ).encode()
+
+    sig = hmac.new(
+        MEDIA_SIGNING_SECRET.encode(),
+        raw,
+        hashlib.sha256,
+    ).digest()
+
+    return base64.urlsafe_b64encode(
+        raw + b"|" + sig
+    ).decode().rstrip("=")
+
+
+def verify_token(
+    token,
+    allow_expired=False,
+):
+    try:
+        if not MEDIA_SIGNING_SECRET:
+            raise ValueError("Signing secret missing")
+
+        data = base64.urlsafe_b64decode(
+            token + "=" * (-len(token) % 4)
+        )
+
+        if len(data) < 34:
+            raise ValueError("Token too short")
+
+        raw = data[:-33]
+        separator = data[-33:-32]
+        sig = data[-32:]
+
+        if separator != b"|":
+            raise ValueError("Invalid token format")
+
+        expected = hmac.new(
+            MEDIA_SIGNING_SECRET.encode(),
+            raw,
+            hashlib.sha256,
+        ).digest()
+
+        if not hmac.compare_digest(
+            sig,
+            expected,
+        ):
+            raise ValueError("Invalid signature")
+
+        (
+            batch_id,
+            chat_id,
+            msg_id,
+            user_id,
+            exp,
+            token_id,
+        ) = raw.decode().split("|")
+
+        exp = int(exp)
+
+        if (
+            not allow_expired
+            and exp <= int(time.time())
+        ):
+            raise ValueError("Expired token")
+
+        return {
+            "batch_id": batch_id,
+            "chat_id": chat_id,
+            "msg_id": int(msg_id),
+            "user_id": user_id,
+            "exp": exp,
+            "token_id": token_id,
+        }
+
+    except Exception:
+        raise HTTPException(
+            401,
+            "Media link expired or invalid. Reopen the lecture to refresh it.",
+        )
+
+
+# =========================================================
+# VERIFY ACTIVE MEDIA TICKET
+# =========================================================
+
+async def verify_active_media_ticket(ticket):
+    profile_rows = await service_db_request(
+        "GET",
+        "profiles",
+        {
+            "id": f'eq.{ticket["user_id"]}',
+            "select": "role,is_active",
+            "limit": "1",
+        },
+    )
+    is_admin = bool(profile_rows and profile_rows[0].get("role") == "admin")
+
+    if not is_admin:
+        security_rows = await service_db_request(
+            "GET",
+            "leo_security_status",
+            {
+                "user_id": f'eq.{ticket["user_id"]}',
+                "select": "blocked_until",
+                "limit": "1",
+            },
+        )
+        if security_rows and security_rows[0].get("blocked_until"):
+            try:
+                blocked_at = datetime.fromisoformat(
+                    security_rows[0]["blocked_until"].replace("Z", "+00:00")
+                )
+                if blocked_at > datetime.now(timezone.utc):
+                    raise HTTPException(403, "Media access blocked for this account")
+            except ValueError:
+                pass
+
+    rows = await service_db_request(
+        "GET",
+        MEDIA_TOKEN_TABLE,
+        {
+            "id": f'eq.{ticket["token_id"]}',
+            "select": (
+                "id,user_id,batch_id,chat_id,"
+                "message_id,expires_at,revoked_at"
+            ),
+            "limit": "1",
+        },
+    )
+
+    if not rows:
+        raise HTTPException(
+            401,
+            "Media ticket is no longer valid",
+        )
+
+    row = rows[0]
+
+    if row.get("revoked_at") is not None:
+        raise HTTPException(
+            401,
+            "Media ticket has been revoked",
+        )
+
+    if (
+        str(row.get("user_id")) != ticket["user_id"]
+        or str(row.get("batch_id")) != ticket["batch_id"]
+        or str(row.get("chat_id")) != ticket["chat_id"]
+        or str(row.get("message_id")) != str(ticket["msg_id"])
+    ):
+        raise HTTPException(
+            401,
+            "Invalid media ticket",
+        )
+
+    if ticket["exp"] <= int(time.time()):
+        raise HTTPException(
+            401,
+            "Media ticket expired",
+        )
+
+    await verify_batch_permission(
+        ticket["user_id"],
+        ticket["batch_id"],
+        ticket["chat_id"],
+        ticket["msg_id"],
+    )
+
+
+# =========================================================
+# CREATE MEDIA TICKET
+# =========================================================
+
+@app.get(
+    "/media-ticket/{batch_id}/{chat_id}/{msg_id}"
+)
+async def media_ticket(
+    batch_id: str,
+    chat_id: str,
+    msg_id: int,
+    request: Request,
+    authorization: str = Header(default=""),
+):
+    user, _profile, _headers = await identity(
+        authorization
+    )
+
+    await verify_batch_permission(
+        user["id"],
+        batch_id,
+        chat_id,
+        msg_id,
+    )
+
+    if not MEDIA_SIGNING_SECRET:
+        raise HTTPException(
+            503,
+            "Media signing secret is not configured on the LEO backend.",
+        )
+
+    token_id = str(uuid.uuid4())
+
+    exp = (
+        int(time.time())
+        + MEDIA_TOKEN_TTL_SECONDS
+    )
+
+    token = signed_token(
+        batch_id,
+        chat_id,
+        msg_id,
+        user["id"],
+        exp,
+        token_id,
+    )
+
+    await service_db_request(
+        "POST",
+        MEDIA_TOKEN_TABLE,
+        body={
+            "id": token_id,
+            "user_id": user["id"],
+            "batch_id": batch_id,
+            "chat_id": str(chat_id),
+            "message_id": msg_id,
+            "expires_at": time.strftime(
+                "%Y-%m-%dT%H:%M:%SZ",
+                time.gmtime(exp),
+            ),
+        },
+    )
+
+    return {
+        "url": (
+            f"{str(request.base_url).rstrip('/')}"
+            f"/media/{batch_id}/{chat_id}/{msg_id}"
+            f"?token={token}"
+        ),
+        "expires_at": exp,
+        "expires_in": MEDIA_TOKEN_TTL_SECONDS,
+    }
+
+
+# =========================================================
+# REVOKE MEDIA TICKET
+# =========================================================
+
+class RevokeMediaRequest(BaseModel):
+    token: str
+
+
+@app.post("/media-revoke")
+async def revoke_media_ticket(
+    payload: RevokeMediaRequest,
+):
+    ticket = verify_token(
+        payload.token,
+        allow_expired=True,
+    )
+
+    await service_db_request(
+        "PATCH",
+        MEDIA_TOKEN_TABLE,
+        {
+            "id": f'eq.{ticket["token_id"]}',
+            "revoked_at": "is.null",
+        },
+        {
+            "revoked_at": time.strftime(
+                "%Y-%m-%dT%H:%M:%SZ",
+                time.gmtime(),
+            ),
+        },
+    )
+
+    return {
+        "ok": True,
+    }
+
+
+# =========================================================
+# TELEGRAM MEDIA STREAMING
+# =========================================================
+
+@app.get(
+    "/media/{batch_id}/{chat_id}/{msg_id}"
+)
+async def stream_media(
+    batch_id: str,
+    chat_id: str,
+    msg_id: int,
+    request: Request,
+    token: str,
+):
+    # Basic browser-context restriction: a copied URL opened as a normal
+    # document is rejected. These headers are useful deterrents, not DRM.
+    fetch_dest = request.headers.get("sec-fetch-dest", "").lower()
+    if fetch_dest not in ("video", "iframe", "document", "empty"):
+        raise HTTPException(403, "Media links can only be used inside the LEO viewer")
+
+    origin = request.headers.get("origin", "").rstrip("/")
+    referer = request.headers.get("referer", "")
+    if WEB_ORIGIN and origin and origin != WEB_ORIGIN:
+        raise HTTPException(403, "Media links can only be used on the LEO website")
+    if WEB_ORIGIN and referer and not referer.startswith(WEB_ORIGIN + "/"):
+        raise HTTPException(403, "Media links can only be used on the LEO website")
+
+    require_telegram()
+
+    ticket = verify_token(token)
+
+    if (
+        ticket["batch_id"] != batch_id
+        or ticket["chat_id"] != chat_id
+        or ticket["msg_id"] != msg_id
+    ):
+        raise HTTPException(
+            403,
+            "Invalid media ticket",
+        )
+
+    # Recheck permissions for every initial, seek and Range request.
+    await verify_active_media_ticket(ticket)
+
+    try:
+        entity = await client.get_entity(
+            int(chat_id)
+        )
+
+        msg = await client.get_messages(
+            entity,
+            ids=msg_id,
+        )
+
+        if not msg or not msg.media:
+            raise HTTPException(
+                404,
+                "Telegram media not found",
+            )
+
+        doc = getattr(
+            msg.media,
+            "document",
+            None,
+        )
+
+        if not doc:
+            raise HTTPException(
+                404,
+                "Telegram document not found",
+            )
+
+        meta = file_meta(msg)
+
+        if meta:
+            mime = meta["mime_type"]
+
+        else:
+            mime = (
+                getattr(doc, "mime_type", None)
+                or "application/octet-stream"
+            )
+
+        size = getattr(doc, "size", 0) or 0
+
+        if size <= 0:
+            raise HTTPException(
+                416,
+                "Invalid or empty media file",
+            )
+
+        start = 0
+        end = size - 1
+        status = 200
+
+        range_header = request.headers.get("range")
+
+        if range_header:
+            match = re.fullmatch(
+                r"bytes=(\d*)-(\d*)",
+                range_header.strip(),
+            )
+
+            if (
+                not match
+                or (
+                    not match.group(1)
+                    and not match.group(2)
+                )
+            ):
+                raise HTTPException(
+                    416,
+                    "Invalid byte range",
+                )
+
+            if match.group(1):
+                start = int(match.group(1))
+
+            if match.group(2):
+                end = min(
+                    int(match.group(2)),
+                    size - 1,
+                )
+
+            # Suffix range, for example bytes=-500.
+            if (
+                not match.group(1)
+                and match.group(2)
+            ):
+                suffix_length = int(
+                    match.group(2)
+                )
+
+                if suffix_length <= 0:
+                    raise HTTPException(
+                        416,
+                        "Invalid byte range",
+                    )
+
+                start = max(
+                    0,
+                    size - suffix_length,
+                )
+
+                end = size - 1
+
+            if start > end or start >= size:
+                raise HTTPException(
+                    416,
+                    "Range not satisfiable",
+                )
+
+            status = 206
+
+        length = end - start + 1
+
+        async def body():
+            sent = 0
+
+            async for chunk in client.iter_download(
+                msg.media,
+                offset=start,
+                request_size=512 * 1024,
+                chunk_size=512 * 1024,
+            ):
+                if not chunk:
+                    break
+
+                remaining = length - sent
+
+                if remaining <= 0:
+                    break
+
+                chunk = chunk[:remaining]
+
+                sent += len(chunk)
+
+                yield chunk
+
+                if sent >= length:
+                    break
+
+        response_headers = {
+            "Accept-Ranges": "bytes",
+            "Content-Length": str(length),
+            "Content-Type": mime,
+            "Cache-Control": "private, no-store, max-age=0",
+            "Pragma": "no-cache",
+            "X-Content-Type-Options": "nosniff",
+        }
+
+        if status == 206:
+            response_headers["Content-Range"] = (
+                f"bytes {start}-{end}/{size}"
+            )
+
+        return StreamingResponse(
+            body(),
+            status_code=status,
+            headers=response_headers,
+            media_type=mime,
+        )
+
+    except HTTPException:
+        raise
+
+    except Exception as exc:
+        print(
+            "Telegram media stream failed:",
+            type(exc).__name__,
+        )
+
+        raise HTTPException(
+            502,
+            "Telegram media could not be streamed. Please retry.",
+        )
