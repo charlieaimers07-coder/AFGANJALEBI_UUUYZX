@@ -1,6 +1,7 @@
 
 import os
 import re
+import asyncio
 import time
 import hmac
 import hashlib
@@ -57,6 +58,12 @@ MEDIA_TOKEN_TTL_SECONDS = max(
 )
 MEDIA_TOKEN_TABLE = "leo_media_tokens"
 
+# Optional Render keep-alive. Leave unset during the first deployment.
+# After Render assigns the public service URL, set KEEP_ALIVE_URL to that URL.
+KEEP_ALIVE_URL = os.getenv("KEEP_ALIVE_URL", "").strip().rstrip("/")
+KEEP_ALIVE_INTERVAL_SECONDS = 5 * 60
+keep_alive_task: Optional[asyncio.Task] = None
+
 
 # =========================================================
 # TELEGRAM CLIENT
@@ -92,9 +99,38 @@ async def home():
     }
 
 
+async def keep_render_service_awake():
+    """Ping this Render service every five minutes when KEEP_ALIVE_URL is set."""
+    if not KEEP_ALIVE_URL:
+        return
+
+    # Accept either the service root URL or a URL ending in /health.
+    ping_url = (
+        KEEP_ALIVE_URL
+        if KEEP_ALIVE_URL.endswith("/health")
+        else f"{KEEP_ALIVE_URL}/health"
+    )
+
+    async with httpx.AsyncClient(timeout=20) as http:
+        while True:
+            await asyncio.sleep(KEEP_ALIVE_INTERVAL_SECONDS)
+            try:
+                response = await http.get(ping_url)
+                print(
+                    f"Render keep-alive ping: {response.status_code}",
+                    flush=True,
+                )
+            except Exception as exc:
+                print(
+                    "Render keep-alive ping failed:",
+                    type(exc).__name__,
+                    flush=True,
+                )
+
+
 @app.on_event("startup")
 async def startup():
-    global client
+    global client, keep_alive_task
 
     if TG_API_ID and TG_API_HASH and TG_SESSION:
         client = TelegramClient(
@@ -118,9 +154,31 @@ async def startup():
             "Check TELEGRAM_API_ID, TELEGRAM_API_HASH and TELEGRAM_SESSION."
         )
 
+    if KEEP_ALIVE_URL:
+        keep_alive_task = asyncio.create_task(keep_render_service_awake())
+        print(
+            "Render keep-alive enabled (5-minute interval).",
+            flush=True,
+        )
+    else:
+        print(
+            "Render keep-alive disabled; set KEEP_ALIVE_URL after deployment.",
+            flush=True,
+        )
+
 
 @app.on_event("shutdown")
 async def shutdown():
+    global keep_alive_task
+
+    if keep_alive_task:
+        keep_alive_task.cancel()
+        try:
+            await keep_alive_task
+        except asyncio.CancelledError:
+            pass
+        keep_alive_task = None
+
     if client and client.is_connected():
         await client.disconnect()
 
