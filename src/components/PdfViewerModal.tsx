@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabase';
 import { getLeoGateway } from '../lib/gateway';
 import { CourseFolder, NoteItem } from '../types';
 import {
-  X, Download, ZoomIn, ZoomOut, FileText, Check, Share2,
+  ArrowLeft, Download, ZoomIn, ZoomOut, FileText, Check, Share2,
   ExternalLink, Code, Maximize, Minimize,
 } from 'lucide-react';
 import { playClickSound } from '../utils/audioFeedback';
@@ -323,11 +323,18 @@ export const PdfViewerModal = ({ note, folder, onClose }: PdfViewerModalProps) =
             <button
               type="button"
               onClick={close}
-              className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-white"
-              title="Close viewer"
-              aria-label="Close viewer"
+              className="inline-flex shrink-0 items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors hover:bg-[var(--leo-panel)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--leo-accent)]"
+              style={{
+                color: 'var(--leo-accent-soft)',
+                backgroundColor: 'var(--leo-surface-alt)',
+                borderColor: 'color-mix(in srgb, var(--leo-accent) 45%, transparent)',
+              }}
+              title="Back to subjects"
+              aria-label="Back to subjects"
             >
-              <X className="h-5 w-5" />
+              <ArrowLeft className="h-4 w-4" />
+              <span className="hidden sm:inline">Back to Subjects</span>
+              <span className="sm:hidden">Back</span>
             </button>
           </div>
         </header>
