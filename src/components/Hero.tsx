@@ -94,7 +94,7 @@ export const Hero = ({
             </span>
             <span className="text-[11px] text-zinc-300 flex items-center gap-1 mt-1">
               <FileText className="w-3 h-3 text-amber-400" />
-              PDF Dossiers
+              PDF Stores
             </span>
           </div>
 
