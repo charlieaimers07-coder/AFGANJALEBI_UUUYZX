@@ -302,12 +302,17 @@ export default function App() {
         expires_at: row.expires_at || null,
         granted_at: row.granted_at || null,
       })));
+      const freeBatchIds = mappedCourses
+        .filter((course) => course.accessType === 'Free')
+        .map((course) => course.id);
+      const approvedPaidBatchIds = accessRows
+        .filter((row: any) => !row.expires_at || new Date(row.expires_at).getTime() > Date.now())
+        .map((row: any) => row.batch_id);
+
       setBatchAccessIds(
         profile.role === 'admin'
-          ? mappedCourses.map((c) => c.id)
-          : accessRows
-              .filter((row: any) => !row.expires_at || new Date(row.expires_at).getTime() > Date.now())
-              .map((row: any) => row.batch_id)
+          ? mappedCourses.map((course) => course.id)
+          : [...new Set([...freeBatchIds, ...approvedPaidBatchIds])]
       );
 
       setBatchContent({});
@@ -608,7 +613,7 @@ export default function App() {
 
         <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pb-6">
           {/* Home */}
-          {(section === '' || section === undefined || section === 'courses') && (
+          {(section === '' || section === undefined) && (
             <HomePage
               courses={availableCourses}
               worlds={worlds}
@@ -617,7 +622,6 @@ export default function App() {
               onToggleBookmark={toggleBookmark}
               userId={user.id}
               onExploreFolders={setShowFolderSearch}
-              initialShowWorlds={section === 'courses'}
             />
           )}
 
