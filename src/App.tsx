@@ -7,6 +7,7 @@ import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { Embers } from './components/Embers';
 import SnowFall from './components/SnowFall';
+import FestiveGreeting from './components/FestiveGreeting';
 import { BatchPage } from './components/BatchPage';
 import { VideoPlayerModal } from './components/VideoPlayerModal';
 import { PdfViewerModal } from './components/PdfViewerModal';
@@ -596,6 +597,7 @@ export default function App() {
     <div className="min-h-screen text-zinc-100 flex flex-col font-sans selection:bg-orange-500 selection:text-black relative">
       <Embers />
       <SnowFall />
+      <FestiveGreeting />
 
       <div className="relative z-10 flex flex-col min-h-screen">
         <Navbar
