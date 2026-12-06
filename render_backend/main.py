@@ -1196,7 +1196,7 @@ async def verify_batch_permission(
         "batches",
         {
             "id": f"eq.{batch_id}",
-            "select": "id,is_active,chapters,notes",
+            "select": "id,is_active,access_type,chapters,notes",
             "limit": "1",
         },
     )
@@ -1210,7 +1210,11 @@ async def verify_batch_permission(
             "Batch access denied",
         )
 
-    if profile.get("role") != "admin":
+    # Free batches are available to every active student. Paid batches
+    # still require an active admin-approved grant.
+    is_free_batch = str(batches[0].get("access_type") or "Paid").strip().lower() == "free"
+
+    if profile.get("role") != "admin" and not is_free_batch:
         grants = await service_db_request(
             "GET",
             "student_batch_access",
