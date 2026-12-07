@@ -1104,7 +1104,8 @@ async def telegram_import(
         }
         media_path = f"/media/{payload.batch_id}/{payload.chat_id}/{msg.id}"
 
-        if meta["kind"] == "pdf":
+        if meta["kind"] in ("pdf", "html"):
+            is_html_document = meta["kind"] == "html"
             notes_list.append({
                 "id": str(uuid.uuid4()),
                 "title": clean_title(title),
@@ -1112,11 +1113,11 @@ async def telegram_import(
                 "chapter": current_subject,
                 "pages": 0,
                 "fileSize": "",
-                "badge": "PDF NOTES",
+                "badge": "HTML QUIZ" if is_html_document else "PDF NOTES",
                 "downloadUrl": media_path,
-                "mimeType": "application/pdf",
-                "fileType": "pdf",
-                "fileName": meta.get("filename") or "document.pdf",
+                "mimeType": "text/html" if is_html_document else "application/pdf",
+                "fileType": "html" if is_html_document else "pdf",
+                "fileName": meta.get("filename") or ("document.html" if is_html_document else "document.pdf"),
                 "telegram": telegram_ref,
                 "caption": caption,
             })
@@ -1151,7 +1152,7 @@ async def telegram_import(
             lectures_added += 1
         else:
             # Unsupported document types are deliberately not inserted into
-            # the lecture list as if they were videos or PDFs.
+            # the lecture list as if they were videos or supported documents.
             skipped += 1
             continue
 
