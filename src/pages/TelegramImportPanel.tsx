@@ -52,7 +52,7 @@ export function TelegramImportPanel({ batches, onImported }: { batches: BatchOpt
     setLoading(true); setError(''); setMessage('');
     try {
       const result = await request('/telegram/import', { method: 'POST', body: JSON.stringify({ chat_id: chatId, batch_id: batchId, limit: Number(limit) || 500, subject_keyword: keyword.trim() || null, caption_mode: 'custom', caption_fields: captionFields, display_fields: displayFields, create_channel_topics: createChannelTopics }) });
-      setMessage(`Import complete: ${result.imported} media items, ${result.subjects} subjects, ${result.lectures} lectures and ${result.notes} PDFs. ${result.skipped} skipped.`);
+      setMessage(`Import complete: ${result.imported} media items, ${result.subjects} subjects, ${result.lectures} lectures and ${result.notes} documents. ${result.skipped} skipped.`);
       onImported();
     } catch (e) { setError(e instanceof Error ? e.message : 'Import failed.'); }
     finally { setLoading(false); }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, RefreshCw, FolderPlus, Plus, Trash2, UserRound, BookOpen, ShieldCheck, UserRoundCheck, UserRoundX, Ban, Search, Palette } from 'lucide-react';
+import { ArrowLeft, ArrowUp, ArrowDown, RefreshCw, FolderPlus, Plus, Trash2, UserRound, BookOpen, ShieldCheck, UserRoundCheck, UserRoundX, Ban, Search, Palette } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth, type LeoProfile } from '../context/AuthContext';
 import { navigate } from '../router';
@@ -110,8 +110,27 @@ export function AdminPage() {
     } catch { setError('Could not update the draft catalogue.'); }
   };
   const addNoteDraft = () => {
-    if (!noteDraftTitle.trim() || !noteDraftUrl.trim()) { setError('Enter a PDF title and URL.'); return; }
-    try { const notes = JSON.parse(batchNotes) as any[]; notes.push({ id: `note-${Date.now()}`, title: noteDraftTitle.trim(), pages: 0, fileSize: '', downloadUrl: noteDraftUrl.trim() }); setBatchNotes(JSON.stringify(notes)); setNoteDraftTitle(''); setNoteDraftUrl(''); setMessage('PDF added to the course draft.'); }
+    if (!noteDraftTitle.trim() || !noteDraftUrl.trim()) { setError('Enter a document title and URL.'); return; }
+    try {
+      const notes = JSON.parse(batchNotes) as any[];
+      const url = noteDraftUrl.trim();
+      const isHtml = /\\.(html?)(?:[?#]|$)/i.test(url);
+      notes.push({
+        id: `note-${Date.now()}`,
+        title: noteDraftTitle.trim(),
+        pages: 0,
+        fileSize: '',
+        badge: isHtml ? 'HTML QUIZ' : 'PDF NOTES',
+        downloadUrl: url,
+        fileType: isHtml ? 'html' : 'pdf',
+        mimeType: isHtml ? 'text/html' : 'application/pdf',
+        fileName: isHtml ? 'document.html' : 'document.pdf',
+      });
+      setBatchNotes(JSON.stringify(notes));
+      setNoteDraftTitle('');
+      setNoteDraftUrl('');
+      setMessage(isHtml ? 'HTML document added to the course draft.' : 'PDF added to the course draft.');
+    }
     catch { setError('Could not update the notes draft.'); }
   };
 
@@ -250,6 +269,36 @@ export function AdminPage() {
     });
   };
 
+  const moveItem = <T,>(items: T[], from: number, to: number): T[] => {
+    if (to < 0 || to >= items.length || from < 0 || from >= items.length) return items;
+    const next = [...items];
+    const [item] = next.splice(from, 1);
+    next.splice(to, 0, item);
+    return next;
+  };
+
+  const moveSubject = (index: number, direction: -1 | 1) => {
+    void persistContentChange(
+      'chapters',
+      items => moveItem(items, index, index + direction),
+      'subject_reordered',
+      'Subject order updated',
+    );
+  };
+
+  const moveLecture = (chapterIndex: number, lectureIndex: number, direction: -1 | 1) => {
+    void persistContentChange(
+      'chapters',
+      items => items.map((chapter, index) =>
+        index === chapterIndex
+          ? { ...chapter, lectures: moveItem(chapter.lectures || [], lectureIndex, lectureIndex + direction) }
+          : chapter
+      ),
+      'lecture_reordered',
+      'Lecture order updated',
+    );
+  };
+
   const removeSubject = (index: number) => {
     let name = 'Subject';
     try { name = JSON.parse(batchChapters)[index]?.name || name; } catch { /* keep fallback */ }
@@ -347,14 +396,14 @@ export function AdminPage() {
             <input value={lectureDraftTitle} onChange={e => setLectureDraftTitle(e.target.value)} placeholder="Lecture title" className={field}/>
             <div className="grid grid-cols-2 gap-2"><input value={lectureDraftDuration} onChange={e => setLectureDraftDuration(e.target.value)} placeholder="Duration (e.g. 01:12:06)" className={field}/><input value={lectureDraftUrl} onChange={e => setLectureDraftUrl(e.target.value)} placeholder="Video URL" className={field}/></div>
             <button onClick={addLectureDraft} className="rounded-lg border border-amber-800 px-3 py-2 text-xs text-amber-300">+ Add lecture</button>
-            <div className="max-h-64 space-y-2 overflow-y-auto">{(() => { try { return JSON.parse(batchChapters).map((ch: any, ci: number) => <div key={ch.name + ci} className="rounded-lg border border-orange-950 p-2"><div className="flex items-center justify-between gap-2"><p className="text-sm font-semibold">{ch.name}</p><button disabled={busy} onClick={() => removeSubject(ci)} className="text-xs text-red-300 disabled:opacity-40">Delete subject</button></div>{(ch.lectures || []).map((lec: any, li: number) => <div key={lec.id || li} className="flex items-center justify-between gap-2 py-1 pl-3 text-xs text-orange-100/65"><span className="truncate">{lec.title}</span><button disabled={busy} onClick={() => removeLecture(ci, li)} className="shrink-0 text-red-300 disabled:opacity-40">Delete</button></div>)}</div>); } catch { return <p className="text-xs text-red-300">Invalid draft</p>; } })()}</div>
+            <div className="max-h-64 space-y-2 overflow-y-auto">{(() => { try { return JSON.parse(batchChapters).map((ch: any, ci: number) => <div key={ch.name + ci} className="rounded-lg border border-orange-950 p-2"><div className="flex items-center justify-between gap-2"><p className="min-w-0 truncate text-sm font-semibold">{ch.name}</p><div className="flex shrink-0 items-center gap-2"><button title="Move subject up" disabled={busy || ci === 0} onClick={() => moveSubject(ci, -1)} className="text-amber-300 disabled:opacity-25"><ArrowUp size={14}/></button><button title="Move subject down" disabled={busy || ci === JSON.parse(batchChapters).length - 1} onClick={() => moveSubject(ci, 1)} className="text-amber-300 disabled:opacity-25"><ArrowDown size={14}/></button><button disabled={busy} onClick={() => removeSubject(ci)} className="text-xs text-red-300 disabled:opacity-40">Delete subject</button></div></div>{(ch.lectures || []).map((lec: any, li: number) => <div key={lec.id || li} className="flex items-center justify-between gap-2 py-1 pl-3 text-xs text-orange-100/65"><span className="truncate">{lec.title}</span><div className="flex shrink-0 items-center gap-2"><button title="Move lecture up" disabled={busy || li === 0} onClick={() => moveLecture(ci, li, -1)} className="text-amber-300 disabled:opacity-25"><ArrowUp size={13}/></button><button title="Move lecture down" disabled={busy || li === ch.lectures.length - 1} onClick={() => moveLecture(ci, li, 1)} className="text-amber-300 disabled:opacity-25"><ArrowDown size={13}/></button><button disabled={busy} onClick={() => removeLecture(ci, li)} className="text-red-300 disabled:opacity-40">Delete</button></div></div>)}</div>); } catch { return <p className="text-xs text-red-300">Invalid draft</p>; } })()}</div>
           </div>
           <div className="space-y-3 rounded-xl border border-orange-900/50 p-3">
             <h4 className="font-semibold text-amber-300">PDFs / notes</h4>
             <input value={noteDraftTitle} onChange={e => setNoteDraftTitle(e.target.value)} placeholder="PDF title" className={field}/>
             <input value={noteDraftUrl} onChange={e => setNoteDraftUrl(e.target.value)} placeholder="PDF URL" className={field}/>
             <button onClick={addNoteDraft} className="rounded-lg border border-amber-800 px-3 py-2 text-xs text-amber-300">+ Add PDF</button>
-            <div className="space-y-2">{(() => { try { return JSON.parse(batchNotes).map((note: any, ni: number) => <div key={note.id || ni} className="flex items-center justify-between gap-2 rounded-lg border border-orange-950 p-2 text-xs"><span className="truncate">{note.title}</span><button disabled={busy} onClick={() => removePdf(ni)} className="shrink-0 text-red-300 disabled:opacity-40">Delete PDF</button></div>); } catch { return null; } })()}</div>
+            <div className="space-y-2">{(() => { try { return JSON.parse(batchNotes).map((note: any, ni: number) => <div key={note.id || ni} className="flex items-center justify-between gap-2 rounded-lg border border-orange-950 p-2 text-xs"><span className="truncate">{note.title}</span><button disabled={busy} onClick={() => removePdf(ni)} className="shrink-0 text-red-300 disabled:opacity-40">Delete document</button></div>); } catch { return null; } })()}</div>
           </div>
         </div>
         <p className="text-[11px] text-orange-100/40">Empty drafts stay empty. No sample subject, chapter or PDF is inserted automatically.</p>
