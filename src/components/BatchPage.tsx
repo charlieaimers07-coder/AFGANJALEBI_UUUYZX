@@ -257,7 +257,7 @@ export const BatchPage = ({
               }`}
             >
               <FileText className="w-3.5 h-3.5" />
-              PDF Notes & Books ({folder.notes.length})
+              Documents & HTML Quizzes ({folder.notes.length})
             </button>
           </div>
 
@@ -399,7 +399,7 @@ export const BatchPage = ({
             <div className="space-y-4">
               {pdfGroups.length === 0 ? (
                 <div className="text-center py-12 text-zinc-500 font-mono text-xs">
-                  No PDF notes match "{searchFilter}"
+                  No documents match "{searchFilter}"
                 </div>
               ) : (
                 pdfGroups.map((group, index) => {
@@ -446,11 +446,11 @@ export const BatchPage = ({
                               <div className="space-y-1.5 flex-1">
                                 <div className="flex items-center gap-2">
                                   <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-orange-950 border border-orange-600/30 text-amber-400 font-bold uppercase">
-                                    {note.badge || 'PDF NOTES'}
+                                    {note.badge || (note.fileType === 'html' ? 'HTML QUIZ' : 'PDF NOTES')}
                                   </span>
 
                                   <span className="font-mono text-xs text-zinc-500">
-                                    {note.pages || '—'} Pages • {note.fileSize || 'Size unavailable'}
+                                    {note.fileType === 'html' ? 'Interactive HTML' : `${note.pages || '—'} Pages`} • {note.fileSize || 'Size unavailable'}
                                   </span>
                                 </div>
 
@@ -483,7 +483,7 @@ export const BatchPage = ({
                                     onOpenPdf(note, folder);
                                   }}
                                   className="p-1.5 rounded-lg border border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-white"
-                                  title="Open PDF"
+                                  title="Open document"
                                 >
                                   <Download className="w-4 h-4" />
                                 </button>
