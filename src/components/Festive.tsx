@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useIsWinter } from './SnowFall';
 import './festive.css';
 
@@ -221,35 +221,5 @@ export function FestiveBar() {
         ✕
       </button>
     </section>
-  );
-}
-
-// Footer ko bina chhue winter look deta hai: snow cap + starry aurora + scrolling ticker.
-export function FestiveFooter({ children }: { children: ReactNode }) {
-  const on = useIsWinter();
-  if (!on) return <>{children}</>;
-
-  const now = new Date();
-  const year = now.getMonth() === 11 ? now.getFullYear() + 1 : now.getFullYear();
-  const items = [
-    'Merry Christmas',
-    `Happy New Year ${year}`,
-    'Winter arc: on',
-    'Consistency > motivation',
-    'Aapka rank, aapka saal',
-  ];
-
-  return (
-    <div className="fxf">
-      <div className="fxf-cap" aria-hidden="true" />
-      <div className="fxf-body">{children}</div>
-      <div className="fxf-ticker" aria-hidden="true">
-        <div className="fxf-track">
-          {Array.from({ length: 6 }, (_, k) =>
-            items.map((t) => <span key={`${k}-${t}`}>✦ {t}</span>)
-          )}
-        </div>
-      </div>
-    </div>
   );
 }
