@@ -6,7 +6,7 @@ import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { Embers } from './components/Embers';
 import SnowFall from './components/SnowFall';
-import { FairyLights, FestiveBar, FestiveFooter } from './components/Festive';
+import { FairyLights, FestiveBar } from './components/Festive';
 import { BatchPage } from './components/BatchPage';
 import { VideoPlayerModal } from './components/VideoPlayerModal';
 import { PdfViewerModal } from './components/PdfViewerModal';
@@ -757,9 +757,7 @@ export default function App() {
             )}
         </main>
 
-        <FestiveFooter>
-          <Footer />
-        </FestiveFooter>
+        <Footer />
       </div>
 
       {securityBlockedUntil && (
