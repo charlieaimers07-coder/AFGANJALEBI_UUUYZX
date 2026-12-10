@@ -137,21 +137,21 @@
 }
 
 :root[data-theme='winter'] {
-  --leo-bg: #050d18; --leo-bg-top: #0b2a4a; --leo-bg-mid: #07182b;
-  --leo-bg-end: #030811; --leo-surface: #0a1a2e; --leo-surface-alt: #08162a;
-  --leo-panel: #0b1c30; --leo-panel-alt: #0d2036; --leo-deep: #040c17;
-  --leo-input: #06101c; --leo-overlay: #07131f; --leo-on-accent: #04121f;
-  --leo-text: #eaf6ff; --leo-accent: #7dd3fc; --leo-accent-2: #fcd34d;
-  --leo-accent-soft: #bae6fd; --leo-glow-top: #bae6fd; --leo-glow-side: #b91c1c;
-  --leo-title-1: #ffffff; --leo-title-2: #bae6fd; --leo-title-3: #38bdf8;
-  --leo-ember-1: #ffffff; --leo-ember-2: #bae6fd; --color-orange-50: #f0f9ff;
-  --color-orange-100: #e0f2fe; --color-orange-200: #bae6fd; --color-orange-300: #7dd3fc;
-  --color-orange-400: #38bdf8; --color-orange-500: #0ea5e9; --color-orange-600: #0284c7;
-  --color-orange-700: #0369a1; --color-orange-800: #075985; --color-orange-900: #0c4a6e;
-  --color-orange-950: #082f49; --color-amber-50: #f0fdff; --color-amber-100: #e0f7fe;
-  --color-amber-200: #c4eefc; --color-amber-300: #9be3f9; --color-amber-400: #67d3f0;
-  --color-amber-500: #3bbfe0; --color-amber-600: #1fa3c4; --color-amber-700: #1a809c;
-  --color-amber-800: #19667d; --color-amber-900: #175468; --color-amber-950: #0b3140;
+  --leo-bg: #060b1a; --leo-bg-top: #142a52; --leo-bg-mid: #0a1330;
+  --leo-bg-end: #04060f; --leo-surface: #0c1530; --leo-surface-alt: #0a1229;
+  --leo-panel: #0e1a38; --leo-panel-alt: #101e40; --leo-deep: #050914;
+  --leo-input: #080f24; --leo-overlay: #0a1229; --leo-on-accent: #0a0f1f;
+  --leo-text: #f4f7ff; --leo-accent: #a5d8ff; --leo-accent-2: #f5d98b;
+  --leo-accent-soft: #cfe7ff; --leo-glow-top: #9ec5ff; --leo-glow-side: #b4234a;
+  --leo-title-1: #ffffff; --leo-title-2: #f5e3b3; --leo-title-3: #a5d8ff;
+  --leo-ember-1: #ffffff; --leo-ember-2: #f5d98b; --color-orange-50: #f0f9ff;
+  --color-orange-100: #e0f2fe; --color-orange-200: #bae6fd; --color-orange-300: #a5d8ff;
+  --color-orange-400: #7cc4f5; --color-orange-500: #4aa8e8; --color-orange-600: #2f86c9;
+  --color-orange-700: #25699f; --color-orange-800: #1f5280; --color-orange-900: #1a3f63;
+  --color-orange-950: #0f2740; --color-amber-50: #fffbeb; --color-amber-100: #fef3c7;
+  --color-amber-200: #fde9a8; --color-amber-300: #f5d98b; --color-amber-400: #e9c46a;
+  --color-amber-500: #d4a94a; --color-amber-600: #b88a32; --color-amber-700: #8f6a28;
+  --color-amber-800: #6b4f24; --color-amber-900: #4a381f; --color-amber-950: #2a200f;
 }
 
 /* Light themes: flip text and background */
