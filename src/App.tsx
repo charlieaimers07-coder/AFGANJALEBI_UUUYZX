@@ -596,7 +596,7 @@ export default function App() {
     <div className="min-h-screen text-zinc-100 flex flex-col font-sans selection:bg-orange-500 selection:text-black relative">
       <Embers />
       <SnowFall count={40} />
-      <FairyLights />
+      {!isProtectedScreen && <FairyLights />}
 
       <div className="relative z-10 flex flex-col min-h-screen">
         <Navbar
