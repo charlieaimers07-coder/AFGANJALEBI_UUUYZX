@@ -27,9 +27,9 @@ export const Footer = () => {
             </div>
 
             <p className="rf-about">
-              LEO ERA is a study library built for competitive exam aspirants.
-              Aggregating top faculties and independent educators under one
-              ultra-fast interface.
+              Your exam. Your library. Your edge.
+              LEO ERA connects you with the best faculties and independent educators, 
+              all in one fast, distraction-free space designed for competitive exams.
             </p>
           </div>
 
@@ -58,7 +58,6 @@ export const Footer = () => {
           {/* Community */}
           <div className="rf-col rf-community">
             <h4 className="rf-h">Community</h4>
-            <p className="rf-note">Join our official channel for updates.</p>
             <a
               href="https://t.me/LeoEra_03"
               target="_blank"
@@ -76,7 +75,7 @@ export const Footer = () => {
         {/* Copyright */}
         <div className="rf-bottom">
           <p>© {new Date().getFullYear()} LEO ERA. All rights reserved.</p>
-          <p>Designed for students &amp; aspirants</p>
+          <p>Designed By LEO FAMILY</p>
         </div>
       </div>
     </footer>
