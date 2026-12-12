@@ -69,9 +69,20 @@
   color: color-mix(in srgb, var(--leo-text) 55%, transparent);
 }
 
+.rf-hook {
+  margin: 24px 0 0;
+  font-family: 'Cinzel', serif;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+  color: var(--leo-text);
+}
+.rf-hook span { color: var(--leo-accent-2); }
+
 .rf-about {
   max-width: 380px;
-  margin: 20px 0 0;
+  margin: 8px 0 0;
   font-size: 13px;
   line-height: 1.75;
   color: color-mix(in srgb, var(--leo-text) 62%, transparent);
