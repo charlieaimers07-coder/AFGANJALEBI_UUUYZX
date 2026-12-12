@@ -26,16 +26,19 @@ export const Footer = () => {
               </div>
             </div>
 
+            <p className="rf-hook">
+              Your exam. Your library. <span>Your edge.</span>
+            </p>
             <p className="rf-about">
-              Your exam. Your library. Your edge.
-              LEO ERA connects you with the best faculties and independent educators, 
-              all in one fast, distraction-free space designed for competitive exams.
+              LEO ERA connects you with the best faculties and independent
+              educators, all in one fast, distraction-free space designed for
+              competitive exams.
             </p>
           </div>
 
           {/* Faculties */}
           <nav className="rf-col" aria-label="Curated faculties">
-            <h4 className="rf-h">Curated Faculties</h4>
+            <h4 className="rf-h">Faculties</h4>
             <ul className="rf-list">
               {FACULTIES.map((f) => (
                 <li key={f.name}>
@@ -75,7 +78,7 @@ export const Footer = () => {
         {/* Copyright */}
         <div className="rf-bottom">
           <p>© {new Date().getFullYear()} LEO ERA. All rights reserved.</p>
-          <p>Designed By LEO FAMILY</p>
+          <p>Designed by LEO FAMILY</p>
         </div>
       </div>
     </footer>
